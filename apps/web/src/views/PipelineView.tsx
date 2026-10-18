@@ -11,6 +11,7 @@ import {
   Flame,
   LayoutDashboard,
   ListFilter,
+  MapPin,
   MessageCircle,
   MessageSquareText,
   Search,
@@ -23,6 +24,27 @@ import {
 import { api } from "../api";
 import { KanbanBoard } from "../KanbanBoard";
 import type { DashboardData, Lead, Stage } from "../types";
+import { buildLeadWhatsAppUrl } from "../whatsappUtils";
+
+interface BaixadaNeighborhood {
+  name: string;
+  city: string;
+}
+
+const BAIXADA_NEIGHBORHOODS: BaixadaNeighborhood[] = [
+  { name: "Gonzaga", city: "Santos" },
+  { name: "Boqueirão", city: "Santos" },
+  { name: "Vila Mathias", city: "Santos" },
+  { name: "Ponta da Praia", city: "Santos" },
+  { name: "Embaré", city: "Santos" },
+  { name: "Centro", city: "Santos / SV" },
+  { name: "Canto do Forte", city: "Praia Grande" },
+  { name: "Guilhermina", city: "Praia Grande" },
+  { name: "Itararé", city: "São Vicente" },
+  { name: "Cidade Náutica", city: "São Vicente" },
+  { name: "Pitangueiras", city: "Guarujá" },
+  { name: "Enseada", city: "Guarujá" }
+];
 
 export interface PipelineViewProps {
   leads: Lead[];
@@ -76,6 +98,7 @@ export function PipelineView({
   const [presenceFilter, setPresenceFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [quickFilter, setQuickFilter] = useState<"all" | "no-site" | "with-whatsapp" | "today-followup" | "high-priority">("all");
+  const [neighborhoodFilter, setNeighborhoodFilter] = useState<string>("all");
 
   // Ordenação
   const [sortField, setSortField] = useState<SortField>("score");
@@ -125,6 +148,19 @@ export function PipelineView({
       .replace(/[\u0300-\u036f]/g, "")
       .trim();
 
+  // Contagens por bairros nobres e comerciais da Baixada Santista
+  const neighborhoodCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    BAIXADA_NEIGHBORHOODS.forEach(({ name }) => {
+      const normN = normalizeSearchText(name);
+      counts[name] = leads.filter((lead) => {
+        const addr = normalizeSearchText(`${lead.address || ""} ${lead.name}`);
+        return addr.includes(normN);
+      }).length;
+    });
+    return counts;
+  }, [leads]);
+
   // Filtragem
   const filteredLeads = useMemo(() => {
     return leads.filter((lead) => {
@@ -152,6 +188,12 @@ export function PipelineView({
         if (!["high", "urgent"].includes(lead.priority)) return false;
       }
 
+      if (neighborhoodFilter !== "all") {
+        const normNeigh = normalizeSearchText(neighborhoodFilter);
+        const leadAddr = normalizeSearchText(`${lead.address || ""} ${lead.name}`);
+        if (!leadAddr.includes(normNeigh)) return false;
+      }
+
       if (query.trim()) {
         const normQuery = normalizeSearchText(query);
         const rawText = `${lead.name} ${lead.segment} ${lead.city} ${lead.address || ""} ${lead.phone || ""}`;
@@ -165,7 +207,7 @@ export function PipelineView({
 
       return true;
     });
-  }, [leads, stageFilter, segmentFilter, presenceFilter, cityFilter, quickFilter, query, todayIsoStr]);
+  }, [leads, stageFilter, segmentFilter, presenceFilter, cityFilter, quickFilter, neighborhoodFilter, query, todayIsoStr]);
 
   // Ordenação
   const sortedLeads = useMemo(() => {
@@ -418,6 +460,44 @@ export function PipelineView({
           </div>
         </div>
 
+        {/* Barra de Filtro Rápido por Bairros Nobres e Comerciais da Baixada Santista */}
+        <div className="neighborhood-filter-bar" aria-label="Filtro rápido por bairros">
+          <div className="neighborhood-filter-label-group">
+            <MapPin size={13} className="neighborhood-pin-icon" />
+            <span className="neighborhood-filter-label">Bairros Comerciais:</span>
+          </div>
+          <div className="neighborhood-chips-scroll">
+            <button
+              type="button"
+              className={`neighborhood-chip ${neighborhoodFilter === "all" ? "active" : ""}`}
+              onClick={() => {
+                setNeighborhoodFilter("all");
+                setPage(1);
+              }}
+            >
+              <span>Todos os Bairros</span>
+            </button>
+            {BAIXADA_NEIGHBORHOODS.map(({ name, city }) => {
+              const count = neighborhoodCounts[name] || 0;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className={`neighborhood-chip ${neighborhoodFilter === name ? "active" : ""}`}
+                  onClick={() => {
+                    setNeighborhoodFilter(neighborhoodFilter === name ? "all" : name);
+                    setPage(1);
+                  }}
+                  title={`${name} (${city}) — ${count} lead${count === 1 ? "" : "s"}`}
+                >
+                  <span>{name}</span>
+                  {count > 0 && <span className="neighborhood-badge">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Barra de Filtros Avançados: Estágio, Segmento, Presença Digital, Cidade */}
         <div className="pipeline-filters-toolbar">
           <div className="filter-group-item">
@@ -494,7 +574,7 @@ export function PipelineView({
             </select>
           </div>
 
-          {(stageFilter !== "all" || segmentFilter !== "all" || presenceFilter !== "all" || cityFilter !== "all" || query) && (
+          {(stageFilter !== "all" || segmentFilter !== "all" || presenceFilter !== "all" || cityFilter !== "all" || neighborhoodFilter !== "all" || query) && (
             <button
               type="button"
               className="reset-filters-btn"
@@ -503,6 +583,7 @@ export function PipelineView({
                 setSegmentFilter("all");
                 setPresenceFilter("all");
                 setCityFilter("all");
+                setNeighborhoodFilter("all");
                 setQuery("");
                 setPage(1);
               }}
@@ -566,88 +647,105 @@ export function PipelineView({
                       </td>
                     </tr>
                   ) : (
-                    paginatedLeads.map((lead) => (
-                      <tr key={lead.id} onClick={() => onSelectLead(lead)} className="lead-table-row">
-                        <td>
-                          <div className="company">
-                            <span>{lead.name.slice(0, 2).toUpperCase()}</span>
-                            <div>
-                              <strong>
-                                {lead.name}
-                                {lead.demoUrl && (
-                                  <span className="demo-live-badge-inline">
-                                    Demo
-                                  </span>
-                                )}
-                              </strong>
-                              <small>
-                                {lead.segment} {lead.website ? "· com site" : "· sem site"}
-                              </small>
+                    paginatedLeads.map((lead) => {
+                      const waDirectUrl = buildLeadWhatsAppUrl(lead);
+
+                      return (
+                        <tr key={lead.id} onClick={() => onSelectLead(lead)} className="lead-table-row">
+                          <td>
+                            <div className="company">
+                              <span>{lead.name.slice(0, 2).toUpperCase()}</span>
+                              <div>
+                                <strong>
+                                  {lead.name}
+                                  {lead.demoUrl && (
+                                    <span className="demo-live-badge-inline">
+                                      Demo
+                                    </span>
+                                  )}
+                                </strong>
+                                <small>
+                                  {lead.segment} {lead.website ? "· com site" : "· sem site"}
+                                </small>
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td>
-                          <div className="table-contact-cell">
-                            {lead.hasWhatsapp && lead.whatsappUrl ? (
+                          </td>
+                          <td>
+                            <div className="table-contact-cell">
+                              {waDirectUrl ? (
+                                <a
+                                  href={waDirectUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="table-wa-link"
+                                  onClick={(e) => e.stopPropagation()}
+                                  title={`Conversar com ${lead.name} no WhatsApp com abordagem de alto impacto`}
+                                >
+                                  <MessageCircle size={14} /> {lead.phone || "WhatsApp"}
+                                </a>
+                              ) : lead.phone ? (
+                                <span className="table-phone-text">{lead.phone}</span>
+                              ) : (
+                                <span className="muted">–</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="score-cell">
+                              <Score value={lead.score} />
+                              <span className={`priority priority-${lead.priority}`}>
+                                {lead.priority === "urgent"
+                                  ? "Urgente"
+                                  : lead.priority === "high"
+                                  ? "Alta"
+                                  : lead.score
+                                  ? "Média"
+                                  : "A avaliar"}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <StagePill stage={lead.stage} />
+                          </td>
+                          <td>
+                            <span className="location-cell-text">
+                              {lead.city || "–"}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="next-action">
+                              {lead.nextAction || "Pesquisar presença digital"}
+                            </span>
+                          </td>
+                          <td className="actions-cell">
+                            {waDirectUrl && (
                               <a
-                                href={lead.whatsappUrl}
+                                href={waDirectUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="table-wa-link"
+                                className="row-wa-quick-btn"
                                 onClick={(e) => e.stopPropagation()}
-                                title="Conversar no WhatsApp"
+                                title={`Disparar WhatsApp para ${lead.name} com abordagem personalizada`}
                               >
-                                <MessageCircle size={14} /> WhatsApp
+                                <MessageCircle size={13} />
+                                <span>Chamar</span>
                               </a>
-                            ) : lead.phone ? (
-                              <span className="table-phone-text">{lead.phone}</span>
-                            ) : (
-                              <span className="muted">–</span>
                             )}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="score-cell">
-                            <Score value={lead.score} />
-                            <span className={`priority priority-${lead.priority}`}>
-                              {lead.priority === "urgent"
-                                ? "Urgente"
-                                : lead.priority === "high"
-                                ? "Alta"
-                                : lead.score
-                                ? "Média"
-                                : "A avaliar"}
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <StagePill stage={lead.stage} />
-                        </td>
-                        <td>
-                          <span className="location-cell-text">
-                            {lead.city || "–"}
-                          </span>
-                        </td>
-                        <td>
-                          <span className="next-action">
-                            {lead.nextAction || "Pesquisar presença digital"}
-                          </span>
-                        </td>
-                        <td className="actions-cell">
-                          <button
-                            type="button"
-                            className="row-open-drawer-btn"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectLead(lead);
-                            }}
-                            title="Abrir ficha do lead"
-                          >
-                            <ArrowRight size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                            <button
+                              type="button"
+                              className="row-open-drawer-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectLead(lead);
+                              }}
+                              title="Abrir ficha do lead"
+                            >
+                              <ArrowRight size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

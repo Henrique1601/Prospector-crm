@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, ExternalLink, Flame, MessageCircle, Phone } from "lucide-react";
 import type { Lead, Stage } from "./types";
 import { triggerConfetti } from "./Confetti";
+import { buildLeadWhatsAppUrl } from "./whatsappUtils";
 
 interface KanbanBoardProps {
   leads: Lead[];
@@ -57,6 +58,7 @@ export function KanbanBoard({ leads, onSelectLead, onUpdateStage }: KanbanBoardP
                   const canMovePrev = currentIndex > 0;
                   const canMoveNext = currentIndex < stageOrder.length - 1;
                   const isUrgent = lead.priority === "urgent" || lead.priority === "high";
+                  const waDirectUrl = buildLeadWhatsAppUrl(lead);
 
                   return (
                     <article
@@ -111,6 +113,22 @@ export function KanbanBoard({ leads, onSelectLead, onUpdateStage }: KanbanBoardP
                       )}
 
                       <div className="kanban-card-footer" onClick={(e) => e.stopPropagation()}>
+                        {waDirectUrl ? (
+                          <a
+                            href={waDirectUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="kanban-wa-quick-btn"
+                            title={`Chamar ${lead.name} no WhatsApp com abordagem personalizada`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MessageCircle size={12} />
+                            <span>Chamar</span>
+                          </a>
+                        ) : (
+                          <div className="kanban-footer-spacer" />
+                        )}
+
                         <div className="kanban-shift-btns">
                           {canMovePrev && (
                             <button
