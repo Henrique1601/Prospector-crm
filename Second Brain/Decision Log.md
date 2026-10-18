@@ -42,6 +42,21 @@ tags:
 - Taxa de conversão elevada por manter abordagem consultiva e humana.
 - Cumprimento rigoroso do Princípio Human-in-the-Loop do [[Agent And AI Guardrails]] e `AGENTS.md`.
 
+## 2026-10-18 — Disparo Rápido de WhatsApp no Kanban/Tabela e Filtro por Bairros Nobres
+
+**Decisão:** Adicionar botão de ação rápida de WhatsApp ("Chamar") diretamente nos cards do Kanban e nas linhas da Tabela de Leads, além de uma barra de chips com filtro rápido pelos principais bairros nobres e comerciais da Baixada Santista (Santos, Praia Grande, São Vicente e Guarujá).
+
+**Contexto:** Otimização do funil de prospecção diária para reduzir a fricção operacional: permitir contato direto em 1 clique sem obrigar o usuário a abrir o LeadDrawer para disparar a abordagem, e permitir segmentar a prospecção por polos comerciais geográficos.
+
+**Alternativas consideradas:**
+- Exigir sempre a abertura do drawer: descartado por lentidão no fluxo de quem quer disparar 10-15 abordagens em sequência.
+- Filtro apenas por cidade: insuficiente para prospecção focada em polos de alto poder aquisitivo como Gonzaga, Boqueirão, Ponta da Praia ou Canto do Forte.
+
+**Consequências:**
+- Agilidade máxima na rotina diária de prospecção comercial.
+- Segmentação geográfica imediata com contagem dinâmica de leads por bairro.
+- Preservação total do Human-in-the-Loop com pré-formatação da abordagem de alto impacto.
+
 ## Modelo para novas decisões
 
 **Data — Título**
