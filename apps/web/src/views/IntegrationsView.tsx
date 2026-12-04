@@ -60,13 +60,17 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
     mensagem: "Quero um orçamento para criar um site moderno com agendamento no WhatsApp."
   });
 
+  const [statusError, setStatusError] = useState(false);
+
   const loadStatus = async () => {
     try {
       setLoading(true);
+      setStatusError(false);
       const data = await api.mcpStatus();
       setStatus(data);
     } catch {
-      // Ignora erro silenciosamente ou mantém fallback
+      setStatusError(true);
+      setStatus(null);
     } finally {
       setLoading(false);
     }
@@ -226,7 +230,9 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
           </div>
           <div className="view-stat-content">
             <span className="stat-label">Servidor MCP</span>
-            <strong className="stat-value">{status?.configured ? "Configurado" : "Online"}</strong>
+            <strong className="stat-value">
+              {statusError ? "Offline" : status?.configured ? "Online & Protegido" : status ? "Online (Sem Chave)" : "Verificando…"}
+            </strong>
             <small className="stat-sub">HTTP Transport v2024-11-05</small>
           </div>
         </div>
@@ -237,7 +243,7 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
           </div>
           <div className="view-stat-content">
             <span className="stat-label">Tools Registradas</span>
-            <strong className="stat-value">{status?.tools?.length || 7} ferramentas</strong>
+            <strong className="stat-value">{status?.tools?.length ?? 2} ferramentas</strong>
             <small className="stat-sub">Acesso a leads, scores & ações</small>
           </div>
         </div>
@@ -248,8 +254,8 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
           </div>
           <div className="view-stat-content">
             <span className="stat-label">Autenticação</span>
-            <strong className="stat-value">{status?.keyPrefix ? "Protegido" : "Aberto (Dev)"}</strong>
-            <small className="stat-sub">{status?.keyPrefix ? `Prefixo: ${status.keyPrefix}...` : "Bearer Token"}</small>
+            <strong className="stat-value">{status?.keyPrefix ? "Protegido" : "Requer INTEGRATION_API_KEY"}</strong>
+            <small className="stat-sub">{status?.keyPrefix ? `Prefixo: ${status.keyPrefix}` : "Bearer Token"}</small>
           </div>
         </div>
 
@@ -259,7 +265,7 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
           </div>
           <div className="view-stat-content">
             <span className="stat-label">Latência Média</span>
-            <strong className="stat-value">{testResult?.latencyMs ? `${testResult.latencyMs}ms` : "18ms"}</strong>
+            <strong className="stat-value">{testResult?.latencyMs ? `${testResult.latencyMs}ms` : "—"}</strong>
             <small className="stat-sub">Resposta JSON-RPC 2.0</small>
           </div>
         </div>

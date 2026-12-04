@@ -317,7 +317,7 @@ Próxima ação: ${lead.nextAction || "Retornar contato"}`);
             onClick={() => setActiveTab("history")}
           >
             <MessageSquareText size={14} />
-            <span>Histórico & Follow-ups</span>
+            <span>Histórico</span>
             {lead.interactions.length > 0 && <span className="tab-counter">{lead.interactions.length}</span>}
           </button>
         </div>
@@ -492,7 +492,17 @@ Próxima ação: ${lead.nextAction || "Retornar contato"}`);
                     </div>
                     <div>
                       <span>Presença digital:</span>
-                      <strong>{lead.digitalPresence}</strong>
+                      <strong>
+                        {lead.digitalPresence === "high"
+                          ? "Alta"
+                          : lead.digitalPresence === "medium"
+                          ? "Média"
+                          : lead.digitalPresence === "low"
+                          ? "Baixa"
+                          : lead.digitalPresence === "none"
+                          ? "Inexistente"
+                          : "A avaliar"}
+                      </strong>
                     </div>
                     {lead.phone && (
                       <div>
@@ -738,7 +748,7 @@ Próxima ação: ${lead.nextAction || "Retornar contato"}`);
                     onClick={() => onOpenPublicProposal(lead)}
                   >
                     <Share2 size={15} />
-                    <span>Abrir Proposta Web do Cliente (?proposta=)</span>
+                    <span>Abrir Proposta Web do Cliente</span>
                   </button>
 
                   <button

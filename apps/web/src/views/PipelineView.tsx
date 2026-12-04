@@ -49,6 +49,8 @@ const BAIXADA_NEIGHBORHOODS: BaixadaNeighborhood[] = [
 export interface PipelineViewProps {
   leads: Lead[];
   dashboard: DashboardData | null;
+  viewMode?: "table" | "kanban";
+  onViewModeChange?: (mode: "table" | "kanban") => void;
   onSelectLead: (lead: Lead) => void;
   onUpdateStage: (leadId: string, newStage: Stage) => void;
   onAnalyzeNext: () => void;
@@ -85,6 +87,8 @@ function StagePill({ stage }: { stage: Stage }) {
 export function PipelineView({
   leads,
   dashboard,
+  viewMode: controlledViewMode,
+  onViewModeChange,
   onSelectLead,
   onUpdateStage,
   onAnalyzeNext,
@@ -105,7 +109,9 @@ export function PipelineView({
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   // Visualização e paginação
-  const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
+  const [internalViewMode, setInternalViewMode] = useState<"table" | "kanban">("table");
+  const viewMode = controlledViewMode ?? internalViewMode;
+  const setViewMode = onViewModeChange ?? setInternalViewMode;
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -355,6 +361,7 @@ export function PipelineView({
               type="button"
               className="filter-button"
               onClick={onAnalyzeNext}
+              disabled={!leads.some((lead) => lead.stage === "new")}
               title="Executar análise Gemini no próximo lead pendente"
             >
               <Sparkles size={14} />

@@ -81,10 +81,12 @@ function AddLead({
   const [mapsLink, setMapsLink] = useState("");
   const [resolving, setResolving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
 
   const handleResolveMaps = async () => {
     if (!mapsLink.trim()) return;
     setResolving(true);
+    setFormError("");
     try {
       const results = await api.resolveMaps([mapsLink.trim()]);
       if (results && results[0] && !results[0].error) {
@@ -117,7 +119,11 @@ function AddLead({
           siteStatus: found.siteStatus,
           digitalPresence: found.digitalPresence
         }));
+      } else if (results?.[0]?.error) {
+        setFormError(results[0].error);
       }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Não foi possível ler o link do Google Maps.");
     } finally {
       setResolving(false);
     }
@@ -126,6 +132,7 @@ function AddLead({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    setFormError("");
     try {
       const rawDigits = (form.phone || "").replace(/\D/g, "");
       let cleanDigits = rawDigits.startsWith("55") && rawDigits.length >= 12 ? rawDigits.slice(2) : rawDigits;
@@ -148,6 +155,8 @@ function AddLead({
         whatsappUrl
       });
       onCreated(created);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Não foi possível adicionar a empresa.");
     } finally {
       setBusy(false);
     }
@@ -155,17 +164,23 @@ function AddLead({
 
   return (
     <div className="modal-wrap">
-      <button className="drawer-scrim" onClick={onClose} aria-label="Fechar" />
-      <form className="modal" onSubmit={submit}>
+      <button type="button" className="drawer-scrim" onClick={onClose} aria-label="Fechar" />
+      <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="add-lead-title">
         <div className="section-title">
           <div>
             <span className="eyebrow">Nova oportunidade</span>
-            <h2>Adicionar empresa</h2>
+            <h2 id="add-lead-title">Adicionar empresa</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose}>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Fechar">
             <X />
           </button>
         </div>
+
+        {formError && (
+          <div className="error-banner" role="alert">
+            {formError}
+          </div>
+        )}
 
         <div className="maps-autofill-box">
           <label className="field">
@@ -258,6 +273,7 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [selected, setSelected] = useState<Lead | null>(null);
   const [activeView, setActiveView] = useState<AppView>("pipeline");
+  const [pipelineViewMode, setPipelineViewMode] = useState<"table" | "kanban">("table");
 
   // Commercial Suite Modals
   const [proposalModalLead, setProposalModalLead] = useState<Lead | null>(null);
@@ -311,21 +327,48 @@ export function App() {
     void load();
   }, []);
 
-  // Global Keyboard Shortcuts (Ctrl+K = Command Palette, Ctrl+B = Sidebar)
+  // Global Keyboard Shortcuts (Ctrl+K = Command Palette, Ctrl+B = Sidebar, Escape = Close Topmost Overlay)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
+        return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         toggleSidebar();
+        return;
+      }
+      if (e.key === "Escape") {
+        if (isCommandPaletteOpen) { setIsCommandPaletteOpen(false); return; }
+        if (roiModalLead) { setRoiModalLead(null); return; }
+        if (auditModalLead) { setAuditModalLead(null); return; }
+        if (audioModalLead) { setAudioModalLead(null); return; }
+        if (beforeAfterModalLead) { setBeforeAfterModalLead(null); return; }
+        if (proposalModalLead) { setProposalModalLead(null); return; }
+        if (approachPlaybookOpen) { setApproachPlaybookOpen(false); return; }
+        if (batchOpen) { setBatchOpen(false); return; }
+        if (addOpen) { setAddOpen(false); return; }
+        if (followupDropdownOpen) { setFollowupDropdownOpen(false); return; }
+        if (selected) { setSelected(null); }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [
+    isCommandPaletteOpen,
+    roiModalLead,
+    auditModalLead,
+    audioModalLead,
+    beforeAfterModalLead,
+    proposalModalLead,
+    approachPlaybookOpen,
+    batchOpen,
+    addOpen,
+    followupDropdownOpen,
+    selected
+  ]);
 
   const todayIsoStr = useMemo(() => {
     const d = new Date();
@@ -355,7 +398,11 @@ export function App() {
     const lead = leads.find((item) => item.stage === "new");
     if (!lead) return;
     setSelected(lead);
-    changed(await api.analyze(lead.id));
+    try {
+      changed(await api.analyze(lead.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível analisar o próximo lead");
+    }
   };
 
   const today = new Intl.DateTimeFormat("pt-BR", {
@@ -364,9 +411,15 @@ export function App() {
     month: "long"
   }).format(new Date());
 
-  // Daily target calculation
+  // Daily target calculation: leads contacted/moved today or with interactions logged today
   const dailyTargetCount = 10;
-  const contactedTodayCount = Math.min(leads.filter((l) => Boolean(l.hasWhatsapp)).length, dailyTargetCount);
+  const contactedTodayCount = useMemo(() => {
+    return leads.filter((l) => {
+      const movedToday = ["contacted", "replied", "meeting", "proposal", "won"].includes(l.stage) && l.updatedAt?.slice(0, 10) === todayIsoStr;
+      const interactedToday = l.interactions?.some((i) => i.createdAt?.slice(0, 10) === todayIsoStr);
+      return movedToday || interactedToday;
+    }).length;
+  }, [leads, todayIsoStr]);
   const dailyProgressPercent = Math.min(100, Math.round((contactedTodayCount / dailyTargetCount) * 100));
 
   if (publicProposalLeadId) {
@@ -522,7 +575,7 @@ export function App() {
             </h1>
             <p>
               {activeView === "pipeline" && "Veja os sinais mais promissores e decida o próximo movimento."}
-              {activeView === "routine" && "Prospecção ativa nos 11 nichos da Baixada Santista com dados reais."}
+              {activeView === "routine" && "Prospecção ativa nos 5 nichos principais da Baixada Santista com dados reais."}
               {activeView === "analytics" && "Acompanhe suas taxas de resposta, reuniões e fechamento por nicho."}
               {activeView === "playbook" && "Roteiros validados, perguntas de impacto e respostas a objeções no WhatsApp."}
               {activeView === "integrations" && "Conecte LLMs externos ao MCP Server e receba leads por Webhook."}
@@ -645,6 +698,8 @@ export function App() {
           <PipelineView
             leads={leads}
             dashboard={dashboard}
+            viewMode={pipelineViewMode}
+            onViewModeChange={setPipelineViewMode}
             onSelectLead={setSelected}
             onUpdateStage={handleUpdateStage}
             onAnalyzeNext={analyzeNext}
@@ -715,8 +770,9 @@ export function App() {
       <nav className="mobile-nav" aria-label="Navegação principal">
         <button
           type="button"
-          className={activeView === "pipeline" ? "active" : ""}
+          className={activeView === "pipeline" && !followupDropdownOpen ? "active" : ""}
           onClick={() => {
+            setFollowupDropdownOpen(false);
             setActiveView("pipeline");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
@@ -727,8 +783,8 @@ export function App() {
         </button>
         <button
           type="button"
-          className={activeView === "pipeline" ? "active" : ""}
           onClick={() => {
+            setFollowupDropdownOpen(false);
             setActiveView("pipeline");
             const el = document.getElementById("pipeline");
             el?.scrollIntoView({ behavior: "smooth" });
@@ -740,7 +796,7 @@ export function App() {
         </button>
         <button
           type="button"
-          className={activeView === "pipeline" ? "active" : ""}
+          className={followupDropdownOpen ? "active" : ""}
           onClick={() => {
             setActiveView("pipeline");
             setFollowupDropdownOpen((prev) => !prev);
@@ -917,8 +973,11 @@ export function App() {
         onOpenDaily={() => setActiveView("routine")}
         onOpenAnalytics={() => setActiveView("analytics")}
         onOpenMcp={() => setActiveView("integrations")}
-        onToggleViewMode={() => {}}
-        viewMode="table"
+        onToggleViewMode={() => {
+          setActiveView("pipeline");
+          setPipelineViewMode((prev) => (prev === "table" ? "kanban" : "table"));
+        }}
+        viewMode={pipelineViewMode}
       />
     </div>
   );

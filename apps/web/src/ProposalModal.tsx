@@ -21,8 +21,8 @@ export function ProposalModal({ lead, onClose, onLoggedInteraction }: ProposalMo
     "Hospedagem de alta performance e suporte no lançamento"
   ]);
   const [customScopeItem, setCustomScopeItem] = useState("");
-  const [priceCash, setPriceCash] = useState("R$ 1.200,00");
-  const [priceInstallments, setPriceInstallments] = useState("3x de R$ 440,00 sem juros");
+  const [priceCash, setPriceCash] = useState("R$ 1.800,00");
+  const [priceInstallments, setPriceInstallments] = useState("3x de R$ 600,00 sem juros");
   const [priceMonthly, setPriceMonthly] = useState("R$ 120,00 / mês (opcional: manutenção e hospedagem)");
   const [deliveryDays, setDeliveryDays] = useState("7 a 10 dias úteis");
   const [validityDays, setValidityDays] = useState("7 dias");
@@ -96,7 +96,15 @@ Fico à disposição para tirar qualquer dúvida e iniciarmos!`;
     : lead.whatsappUrl;
 
   return (
-    <div className="proposal-modal-wrap" role="dialog" aria-modal="true" aria-label="Proposta Comercial">
+    <div
+      className="proposal-modal-wrap"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Proposta Comercial"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="proposal-modal-container">
         {/* Top bar controls (hidden in print) */}
         <div className="proposal-topbar no-print">

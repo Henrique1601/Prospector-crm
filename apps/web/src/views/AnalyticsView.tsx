@@ -30,6 +30,7 @@ export function AnalyticsView({ leads, dashboard }: AnalyticsViewProps = {}) {
 
   const loadData = () => {
     setLoading(true);
+    setError(null);
     api.conversionAnalytics()
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : "Erro ao carregar analytics"))

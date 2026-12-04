@@ -5,7 +5,22 @@ export const apiBaseUrl = (import.meta.env.VITE_API_URL || (import.meta.env.DEV 
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${url}`, { headers: { "Content-Type": "application/json" }, ...options });
-  if (!response.ok) throw new Error((await response.json()).message || "Não foi possível concluir a ação");
+  const contentType = response.headers.get("content-type") || "";
+  if (!response.ok) {
+    let message = `Servidor da API indisponível (HTTP ${response.status})`;
+    if (contentType.includes("application/json")) {
+      try {
+        const body = (await response.json()) as { message?: string };
+        if (body?.message) message = body.message;
+      } catch {
+        // Ignore malformed JSON error payload
+      }
+    }
+    throw new Error(message);
+  }
+  if (!contentType.includes("application/json")) {
+    throw new Error("Resposta inválida do servidor da API.");
+  }
   return response.json() as Promise<T>;
 }
 
