@@ -268,11 +268,5 @@
   "versionId": "prospector-wf-04-v1",
   "meta": {
     "templateCredsSetupCompleted": false
-  },
-  "tags": [
-    "prospector-crm",
-    "whatsapp",
-    "evolution-api",
-    "outreach"
-  ]
+  }
 }

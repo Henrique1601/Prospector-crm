@@ -89,6 +89,11 @@ DAILY_OUTREACH_LIMIT=10
 
 > [!TIP]
 > Se você estiver rodando o CRM localmente em desenvolvimento, basta alterar `PROSPECTOR_API_URL=http://localhost:3333` ou usar uma URL de túnel como o Ngrok / Localtunnel.
+>
+> Para rodar o **n8n local** já com todas as variáveis carregadas, execute na raiz: `pwsh -File scripts/start-n8n.ps1` (usando `.env.n8n` copiado de `integrations/n8n/.env.n8n.example`).
+>
+> Para subir a **Evolution API v2 local** via Docker Desktop:
+> `docker compose -f integrations/n8n/docker-compose.evolution.yml up -d`
 
 ---
 

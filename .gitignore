@@ -3,6 +3,7 @@
 .env.*
 .env*.local
 !.env.example
+!.env.n8n.example
 *.pem
 *.key
 
