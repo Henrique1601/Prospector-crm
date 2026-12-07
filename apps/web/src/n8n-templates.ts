@@ -419,5 +419,180 @@ return [{ json: { searchQuery: selected.query, segment: selected.segment, city: 
       null,
       2
     )
+  },
+  {
+    id: "wf-4",
+    filename: "workflow-4-auto-outreach.json",
+    title: "Disparo Automático Seguro via Evolution API",
+    badge: "Fila Anti-Ban · 60-115s",
+    trigger: "Schedule Trigger (Seg-Sex às 10:00) ou Manual",
+    description:
+      "Busca leads em estágio 'Analisado' com WhatsApp válido, limita a fila diária (DAILY_OUTREACH_LIMIT, padrão 10), aplica intervalo aleatório anti-ban, envia a abordagem personalizada via Evolution API, move para 'Contatado' e registra no histórico.",
+    highlights: [
+      "Limite diário configurável (DAILY_OUTREACH_LIMIT = 10)",
+      "Jitter aleatório de 60s a 115s entre envios (anti-ban)",
+      "Move automaticamente o lead para 'Contatado' no CRM",
+      "Registra a mensagem enviada no histórico (evita duplicidade)"
+    ],
+    jsonContent: JSON.stringify(
+      {
+        name: "Prospector CRM - 04 - Disparo Automatico Seguro (n8n + Evolution API)",
+        nodes: [
+          {
+            parameters: {
+              rule: {
+                interval: [{ field: "cronExpression", expression: "0 10 * * 1-5" }]
+              }
+            },
+            id: "node-schedule-outreach",
+            name: "Gatilho Diario (10:00 Seg-Sex)",
+            type: "n8n-nodes-base.scheduleTrigger",
+            typeVersion: 1.2,
+            position: [180, 300]
+          },
+          {
+            parameters: {
+              url: "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads",
+              sendQuery: true,
+              queryParameters: { parameters: [{ name: "stage", value: "analyzed" }] },
+              options: {}
+            },
+            id: "node-fetch-analyzed",
+            name: "Buscar Leads Analisados no CRM",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [400, 300]
+          },
+          {
+            parameters: {
+              jsCode: `const raw = $input.all().map(i => i.json);
+const leads = Array.isArray(raw[0]) ? raw[0] : raw;
+const maxPerRun = Number($env.DAILY_OUTREACH_LIMIT || 10);
+
+const queue = [];
+for (const lead of leads) {
+  if (!lead || !lead.id || lead.stage !== 'analyzed') continue;
+  if (!lead.hasWhatsapp) continue;
+
+  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');
+  if (rawDigits.length < 10) continue;
+  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : \`55\${rawDigits}\`;
+
+  const messageText = (lead.approachMessage || '').trim() ||
+    \`Olá, equipe da \${lead.name}! Tudo bem? Vi o perfil de vocês em \${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar o link sem compromisso?\`;
+
+  const delaySeconds = 60 + Math.floor(Math.random() * 55);
+
+  queue.push({
+    json: {
+      leadId: lead.id,
+      leadName: lead.name,
+      recipientNumber,
+      messageText,
+      delaySeconds
+    }
+  });
+
+  if (queue.length >= maxPerRun) break;
+}
+
+return queue;`
+            },
+            id: "node-build-safe-queue",
+            name: "Filtrar Fila Segura & Jitter Anti-Ban",
+            type: "n8n-nodes-base.code",
+            typeVersion: 2,
+            position: [620, 300]
+          },
+          {
+            parameters: { options: {} },
+            id: "node-loop-leads",
+            name: "Loop de 1 em 1",
+            type: "n8n-nodes-base.splitInBatches",
+            typeVersion: 3,
+            position: [840, 300]
+          },
+          {
+            parameters: {
+              amount: "={{ $json.delaySeconds }}",
+              unit: "seconds"
+            },
+            id: "node-wait-jitter",
+            name: "Aguardar Intervalo Anti-Ban",
+            type: "n8n-nodes-base.wait",
+            typeVersion: 1.1,
+            position: [1060, 300]
+          },
+          {
+            parameters: {
+              method: "POST",
+              url: "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+              sendHeaders: true,
+              headerParameters: {
+                parameters: [
+                  { name: "apikey", value: "={{ $env.EVOLUTION_API_KEY }}" },
+                  { name: "Content-Type", value: "application/json" }
+                ]
+              },
+              sendBody: true,
+              specifyBody: "json",
+              jsonBody: '={\n  "number": "{{ $json.recipientNumber }}",\n  "text": {{ JSON.stringify($json.messageText) }}\n}',
+              options: {}
+            },
+            id: "node-send-evolution",
+            name: "Enviar Mensagem (Evolution API)",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1280, 300]
+          },
+          {
+            parameters: {
+              method: "PATCH",
+              url: "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('Loop de 1 em 1').item.json.leadId }}/stage",
+              sendHeaders: true,
+              headerParameters: { parameters: [{ name: "Content-Type", value: "application/json" }] },
+              sendBody: true,
+              specifyBody: "json",
+              jsonBody: '{\n  "stage": "contacted"\n}',
+              options: {}
+            },
+            id: "node-mark-contacted",
+            name: "Mover Lead para 'Contatado'",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1500, 300]
+          },
+          {
+            parameters: {
+              method: "POST",
+              url: "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('Loop de 1 em 1').item.json.leadId }}/interactions",
+              sendHeaders: true,
+              headerParameters: { parameters: [{ name: "Content-Type", value: "application/json" }] },
+              sendBody: true,
+              specifyBody: "json",
+              jsonBody: '={\n  "type": "whatsapp",\n  "content": "[n8n + Evolution API] Mensagem inicial enviada automaticamente: " + {{ JSON.stringify($(\'Loop de 1 em 1\').item.json.messageText) }}\n}',
+              options: {}
+            },
+            id: "node-log-interaction",
+            name: "Registrar Envio no Historico",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [1720, 300]
+          }
+        ],
+        connections: {
+          "Gatilho Diario (10:00 Seg-Sex)": { main: [[{ node: "Buscar Leads Analisados no CRM", type: "main", index: 0 }]] },
+          "Buscar Leads Analisados no CRM": { main: [[{ node: "Filtrar Fila Segura & Jitter Anti-Ban", type: "main", index: 0 }]] },
+          "Filtrar Fila Segura & Jitter Anti-Ban": { main: [[{ node: "Loop de 1 em 1", type: "main", index: 0 }]] },
+          "Loop de 1 em 1": { main: [[], [{ node: "Aguardar Intervalo Anti-Ban", type: "main", index: 0 }]] },
+          "Aguardar Intervalo Anti-Ban": { main: [[{ node: "Enviar Mensagem (Evolution API)", type: "main", index: 0 }]] },
+          "Enviar Mensagem (Evolution API)": { main: [[{ node: "Mover Lead para 'Contatado'", type: "main", index: 0 }]] },
+          "Mover Lead para 'Contatado'": { main: [[{ node: "Registrar Envio no Historico", type: "main", index: 0 }]] },
+          "Registrar Envio no Historico": { main: [[{ node: "Loop de 1 em 1", type: "main", index: 0 }]] }
+        }
+      },
+      null,
+      2
+    )
   }
 ];
