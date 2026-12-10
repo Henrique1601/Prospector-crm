@@ -1,0 +1,375 @@
+{
+  "name": "Prospector CRM - 05 - Piloto Automatico Completo (Busca + IA + WhatsApp + Relatorio)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "node-autopilot-cron",
+      "name": "Gatilho Diario (09:00 Seg-Sex)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/automation/autopilot",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"count\": 5,\n  \"source\": \"n8n-autopilot\"\n}",
+        "options": {}
+      },
+      "id": "node-run-autopilot",
+      "name": "1. Buscar Novos Clientes & Analisar IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\nconst maxPerRun = Number($env.DAILY_OUTREACH_LIMIT || 10);\n\nconst queue = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || !lead.hasWhatsapp) continue;\n  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (rawDigits.length < 10) continue;\n  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : `55${rawDigits}`;\n\n  const messageText = (lead.suggestedMessages?.curiosity || lead.suggestedMessage || '').trim() ||\n    `Olá, equipe da ${lead.name}! Vi o perfil de vocês em ${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar sem compromisso?`;\n\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      recipientNumber,\n      messageText,\n      delaySeconds: 60 + Math.floor(Math.random() * 55),\n      runSummary: runLog.summary || '',\n      niche: runLog.niche || 'Geral',\n      runCity: runLog.city || 'Baixada Santista',\n      discovered: runLog.discovered || 0,\n      created: runLog.created || 0,\n      analyzed: runLog.analyzed || 0\n    }\n  });\n\n  if (queue.length >= maxPerRun) break;\n}\n\nreturn queue;"
+      },
+      "id": "node-prepare-queue",
+      "name": "2. Montar Fila Segura Anti-Ban",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "node-loop-autopilot",
+      "name": "Loop de 1 em 1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.delaySeconds }}",
+        "unit": "seconds"
+      },
+      "id": "node-wait-autopilot",
+      "name": "Aguardar Intervalo (60-115s)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1080,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $json.recipientNumber }}\",\n  \"text\": {{ JSON.stringify($json.messageText) }}\n}",
+        "options": {}
+      },
+      "id": "node-send-wa-autopilot",
+      "name": "3. Enviar WhatsApp (Evolution API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('Loop de 1 em 1').item.json.leadId }}/stage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"stage\": \"contacted\"\n}",
+        "options": {}
+      },
+      "id": "node-stage-contacted",
+      "name": "Mover para Contatado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('Loop de 1 em 1').item.json.leadId }}/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"type\": \"whatsapp\",\n  \"content\": \"[Piloto Automatico n8n] Mensagem enviada automaticamente: \" + {{ JSON.stringify($('Loop de 1 em 1').item.json.messageText) }}\n}",
+        "options": {}
+      },
+      "id": "node-save-history",
+      "name": "Documentar no Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst first = items[0] || {};\nconst sentNames = items.map(i => `• ${i.leadName} (${i.city})`).join('\\n');\nconst reportText = `🤖 *Relatório do Piloto Automático — Prospector CRM*\\n\\n📍 *Alvo da rodada:* ${first.niche || 'Geral'} em ${first.runCity || 'Baixada Santista'}\\n🔎 *Descobertas:* ${first.discovered || 0} empresas (${first.created || 0} novas)\\n🧠 *Analisadas pela IA:* ${first.analyzed || 0}\\n📨 *Mensagens enviadas:* ${items.length}\\n\\n${sentNames ? `*Empresas abordadas:*\\n${sentNames}\\n\\n` : ''}✅ Tudo documentado no seu painel do CRM!`;\n\nreturn [{\n  json: {\n    niche: first.niche || 'Geral',\n    city: first.runCity || 'Baixada Santista',\n    discovered: first.discovered || 0,\n    created: first.created || 0,\n    analyzed: first.analyzed || 0,\n    sent: items.length,\n    summary: `Piloto Automático concluído: ${items.length} mensagens enviadas via Evolution API.`,\n    details: items.map(i => `Enviado WhatsApp para ${i.leadName} (${i.city})`),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
+      },
+      "id": "node-build-report",
+      "name": "4. Gerar Relatorio Executivo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/automation/logs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"source\": \"n8n-outreach\",\n  \"status\": \"success\",\n  \"niche\": {{ JSON.stringify($json.niche) }},\n  \"city\": {{ JSON.stringify($json.city) }},\n  \"discovered\": {{ $json.discovered }},\n  \"created\": {{ $json.created }},\n  \"analyzed\": {{ $json.analyzed }},\n  \"sent\": {{ $json.sent }},\n  \"summary\": {{ JSON.stringify($json.summary) }},\n  \"details\": {{ JSON.stringify($json.details) }}\n}",
+        "options": {}
+      },
+      "id": "node-post-log",
+      "name": "Documentar Execucao no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('4. Gerar Relatorio Executivo').item.json.henriqueNumber }}\",\n  \"text\": {{ JSON.stringify($('4. Gerar Relatorio Executivo').item.json.reportText) }}\n}",
+        "options": {}
+      },
+      "id": "node-notify-henrique",
+      "name": "5. Avisar Henrique no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Gatilho Diario (09:00 Seg-Sex)": {
+      "main": [
+        [
+          {
+            "node": "1. Buscar Novos Clientes & Analisar IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Buscar Novos Clientes & Analisar IA": {
+      "main": [
+        [
+          {
+            "node": "2. Montar Fila Segura Anti-Ban",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Montar Fila Segura Anti-Ban": {
+      "main": [
+        [
+          {
+            "node": "Loop de 1 em 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop de 1 em 1": {
+      "main": [
+        [
+          {
+            "node": "4. Gerar Relatorio Executivo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar Intervalo (60-115s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar Intervalo (60-115s)": {
+      "main": [
+        [
+          {
+            "node": "3. Enviar WhatsApp (Evolution API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Enviar WhatsApp (Evolution API)": {
+      "main": [
+        [
+          {
+            "node": "Mover para Contatado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mover para Contatado": {
+      "main": [
+        [
+          {
+            "node": "Documentar no Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documentar no Lead": {
+      "main": [
+        [
+          {
+            "node": "Loop de 1 em 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Gerar Relatorio Executivo": {
+      "main": [
+        [
+          {
+            "node": "Documentar Execucao no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documentar Execucao no CRM": {
+      "main": [
+        [
+          {
+            "node": "5. Avisar Henrique no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "prospector-wf-05-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

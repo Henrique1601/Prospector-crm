@@ -95,5 +95,11 @@ export const api = {
     }),
   approvePublicProposal: (id: string) =>
     request<{ success: boolean; proposalId: string; stage: Stage }>(`/api/proposals/${id}/approve`, { method: "POST" }),
+  automationLogs: () => request<import("./types").AutomationRunLog[]>("/api/automation/logs"),
+  runAutopilot: (params?: { segment?: string; city?: string; count?: number }) =>
+    request<{ success: boolean; runLog: import("./types").AutomationRunLog; readyToSendLeads: Lead[] }>("/api/automation/autopilot", {
+      method: "POST",
+      body: JSON.stringify(params || {})
+    }),
   exportCsvUrl: () => `${apiBaseUrl}/api/leads/export/csv`
 };

@@ -61,4 +61,21 @@ describe("Novas funcionalidades de segurança, proposta e disparo", () => {
     expect(res.body.success).toBe(true);
     expect(res.body.proposalId).toMatch(/^PROP-/);
   });
+
+  it("executa o Piloto Automático (busca + análise IA + log auditável) em /api/automation/autopilot", async () => {
+    const autoRes = await request(app)
+      .post("/api/automation/autopilot")
+      .send({ segment: "clinica odontologica", city: "Santos", count: 3, source: "crm-manual" });
+
+    expect(autoRes.status).toBe(200);
+    expect(autoRes.body.success).toBe(true);
+    expect(autoRes.body.runLog).toBeTruthy();
+    expect(autoRes.body.runLog.niche).toBe("clinica odontologica");
+    expect(autoRes.body.runLog.city).toBe("Santos");
+
+    const logsRes = await request(app).get("/api/automation/logs");
+    expect(logsRes.status).toBe(200);
+    expect(Array.isArray(logsRes.body)).toBe(true);
+    expect(logsRes.body.length).toBeGreaterThan(0);
+  });
 });

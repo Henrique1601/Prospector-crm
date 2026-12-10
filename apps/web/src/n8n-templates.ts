@@ -594,5 +594,57 @@ return queue;`
       null,
       2
     )
+  },
+  {
+    id: "wf-5",
+    filename: "workflow-5-full-autopilot.json",
+    title: "Piloto Automático Completo (Busca + IA + WhatsApp + Relatório)",
+    badge: "Ponta a Ponta · 09:00",
+    trigger: "Schedule Trigger (Segunda a Sexta às 09:00) ou Manual",
+    description:
+      "Fluxo completo sem intervenção: chama /api/automation/autopilot para descobrir novos clientes e analisá-los com IA, dispara mensagens com jitter anti-ban via Evolution API, move para 'Contatado', documenta no CRM e envia relatório no WhatsApp do Henrique.",
+    highlights: [
+      "Rodízio automático pelos nichos e cidades da Baixada Santista",
+      "Análise com IA + deduplicação antes do envio",
+      "Fila segura anti-ban (60-115s) + limite diário",
+      "Timeline documentada no CRM + relatório executivo no seu WhatsApp"
+    ],
+    jsonContent: JSON.stringify(
+      {
+        name: "Prospector CRM - 05 - Piloto Automatico Completo (Busca + IA + WhatsApp + Relatorio)",
+        nodes: [
+          {
+            parameters: { rule: { interval: [{ field: "cronExpression", expression: "0 9 * * 1-5" }] } },
+            id: "node-autopilot-cron",
+            name: "Gatilho Diario (09:00 Seg-Sex)",
+            type: "n8n-nodes-base.scheduleTrigger",
+            typeVersion: 1.2,
+            position: [180, 300]
+          },
+          {
+            parameters: {
+              method: "POST",
+              url: "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/automation/autopilot",
+              sendHeaders: true,
+              headerParameters: { parameters: [{ name: "Content-Type", value: "application/json" }] },
+              sendBody: true,
+              specifyBody: "json",
+              jsonBody: '{\n  "count": 5,\n  "source": "n8n-autopilot"\n}',
+              options: {}
+            },
+            id: "node-run-autopilot",
+            name: "1. Buscar Novos Clientes & Analisar IA",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            position: [400, 300]
+          }
+        ],
+        connections: {
+          "Gatilho Diario (09:00 Seg-Sex)": { main: [[{ node: "1. Buscar Novos Clientes & Analisar IA", type: "main", index: 0 }]] }
+        }
+      },
+      null,
+      2
+    )
   }
 ];

@@ -27,14 +27,14 @@ import {
 } from "lucide-react";
 import { api, apiBaseUrl } from "../api";
 import { n8nWorkflows } from "../n8n-templates";
-import type { Lead, McpStatusResponse, McpTestResponse } from "../types";
+import type { AutomationRunLog, Lead, McpStatusResponse, McpTestResponse } from "../types";
 
 interface IntegrationsViewProps {
   onLeadSelect?: (leadId: string) => void;
   onLeadCreated?: (lead: Lead) => void;
 }
 
-type TabType = "mcp" | "snippets" | "webhook" | "n8n";
+type TabType = "mcp" | "snippets" | "webhook" | "n8n" | "autopilot";
 type ClientType = "claude" | "cursor" | "curl";
 
 export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsViewProps) {
@@ -46,6 +46,9 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
   const [testResult, setTestResult] = useState<McpTestResponse | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [tokenInput, setTokenInput] = useState("");
+  const [automationLogs, setAutomationLogs] = useState<AutomationRunLog[]>([]);
+  const [runningAutopilot, setRunningAutopilot] = useState(false);
+  const [autopilotNotice, setAutopilotNotice] = useState<string | null>(null);
 
   // Webhook state
   const [testBusy, setTestBusy] = useState(false);
@@ -76,9 +79,33 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
     }
   };
 
+  const loadLogs = async () => {
+    try {
+      const logs = await api.automationLogs();
+      setAutomationLogs(logs);
+    } catch {
+      // Ignora erro se offline
+    }
+  };
+
   useEffect(() => {
     void loadStatus();
+    void loadLogs();
   }, []);
+
+  const handleRunAutopilotNow = async () => {
+    setRunningAutopilot(true);
+    setAutopilotNotice(null);
+    try {
+      const res = await api.runAutopilot({ count: 5 });
+      setAutopilotNotice(res.runLog.summary);
+      await loadLogs();
+    } catch (err) {
+      setAutopilotNotice(err instanceof Error ? err.message : "Erro ao rodar Piloto Automático");
+    } finally {
+      setRunningAutopilot(false);
+    }
+  };
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -304,6 +331,17 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
         >
           <Workflow size={15} />
           <span>Workflows n8n & WhatsApp</span>
+        </button>
+        <button
+          type="button"
+          className={`view-tab-btn ${activeTab === "autopilot" ? "active" : ""}`}
+          onClick={() => {
+            setActiveTab("autopilot");
+            void loadLogs();
+          }}
+        >
+          <Sparkles size={15} />
+          <span>Piloto Automático & Logs ({automationLogs.length})</span>
         </button>
       </div>
 
@@ -808,6 +846,84 @@ APIFY_API_TOKEN=seu_token_apify`}
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Tab 5: Piloto Automático & Logs Auditáveis */}
+      {activeTab === "autopilot" && (
+        <div className="view-card">
+          <div className="card-title-row">
+            <div>
+              <span className="eyebrow">Transparência Total (Busca → Análise → WhatsApp)</span>
+              <h3>Diário de Execuções do Piloto Automático</h3>
+            </div>
+            <div className="view-header-actions">
+              <button
+                type="button"
+                className="secondary btn-sm"
+                onClick={loadLogs}
+              >
+                <RefreshCw size={13} />
+                <span>Atualizar Logs</span>
+              </button>
+              <button
+                type="button"
+                className="primary btn-sm"
+                disabled={runningAutopilot}
+                onClick={handleRunAutopilotNow}
+              >
+                {runningAutopilot ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
+                <span>{runningAutopilot ? "Executando…" : "Rodar Busca + Análise Agora"}</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="subtle-desc">
+            Cada rodada automática (pelo Workflow 5 do n8n ou manual aqui) descobre novos estabelecimentos, remove duplicatas, analisa com IA e documenta o resultado abaixo.
+          </p>
+
+          {autopilotNotice && (
+            <div className="evo-send-feedback ok" style={{ marginBottom: "14px" }}>
+              {autopilotNotice}
+            </div>
+          )}
+
+          {automationLogs.length === 0 ? (
+            <div className="empty-state-box" style={{ padding: "28px", textAlign: "center" }}>
+              <p>Nenhuma execução automática registrada ainda. Clique em <strong>Rodar Busca + Análise Agora</strong> ou execute o Workflow 5 no n8n.</p>
+            </div>
+          ) : (
+            <div className="autopilot-logs-list">
+              {automationLogs.map((log) => (
+                <article key={log.id} className="autopilot-log-card">
+                  <div className="autopilot-log-top">
+                    <div>
+                      <strong>{log.niche} · {log.city}</strong>
+                      <small>
+                        {new Date(log.createdAt).toLocaleString("pt-BR")} · Origem: <code>{log.source}</code>
+                      </small>
+                    </div>
+                    <span className={`badge-status ${log.status}`}>{log.status}</span>
+                  </div>
+                  <p className="autopilot-log-summary">{log.summary}</p>
+                  <div className="autopilot-metrics-pills">
+                    <span>🔎 Descobertas: <strong>{log.discovered}</strong></span>
+                    <span>➕ Novas: <strong>{log.created}</strong></span>
+                    <span>♻️ Duplicadas: <strong>{log.duplicates}</strong></span>
+                    <span>🧠 Analisadas: <strong>{log.analyzed}</strong></span>
+                    <span>📨 Enviadas: <strong>{log.sent}</strong></span>
+                  </div>
+                  {log.details && log.details.length > 0 && (
+                    <ul className="autopilot-log-details">
+                      {log.details.slice(0, 5).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

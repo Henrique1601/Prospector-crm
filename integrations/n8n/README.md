@@ -60,6 +60,7 @@ flowchart LR
 | [`workflow-2-whatsapp-replies.json`](file:///c:/Users/henri/Programacao/Projetos/Prospector-crm/integrations/n8n/workflow-2-whatsapp-replies.json) | **Lead Respondeu no WhatsApp** | Webhook Evolution API | Identifica o lead por telefone, move para `Respondeu`, registra a conversa no histórico e envia alerta push para você. |
 | [`workflow-3-apify-gmaps-prospector.json`](workflow-3-apify-gmaps-prospector.json) | **Scraper Google Maps (Apify)** | Cron Semanal / Manual | Raspa nichos da Baixada Santista e envia em lote para o Webhook do CRM, onde a Gemini AI analisa cada empresa. |
 | [`workflow-4-auto-outreach.json`](workflow-4-auto-outreach.json) | **Disparo Automático Seguro (Outreach)** | Cron Seg-Sex 10:00 / Manual | Puxa leads `analyzed` com WhatsApp, aplica fila anti-ban (60-115s, máx. 10/dia), envia via Evolution API, move para `contacted` e registra no histórico. |
+| [`workflow-5-full-autopilot.json`](workflow-5-full-autopilot.json) | **Piloto Automático Completo** | Cron Seg-Sex 09:00 / Manual | Busca novos clientes, analisa com IA (`POST /api/automation/autopilot`), dispara via Evolution API com jitter anti-ban, grava log no CRM e envia relatório no WhatsApp do Henrique. Veja [AUTOPILOT.md](AUTOPILOT.md). |
 
 ---
 

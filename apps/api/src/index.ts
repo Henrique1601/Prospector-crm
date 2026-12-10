@@ -11,7 +11,7 @@ import { handleMcpRequest } from "./mcp.js";
 import { discoverProspectingLeads } from "./prospecting.js";
 import { generateScraperQueries, liveScrapeGoogleMaps, parseGoogleMapsScraperInput } from "./scraper.js";
 import { readStore, writeStore } from "./store.js";
-import { stages, type ApproachConversionStats, type CityConversionStats, type ConversionAnalytics, type DemoVersion, type Lead, type SegmentConversionStats } from "./types.js";
+import { stages, type ApproachConversionStats, type AutomationRunLog, type CityConversionStats, type ConversionAnalytics, type DemoVersion, type Lead, type SegmentConversionStats } from "./types.js";
 
 const app = express();
 app.use(cors());
@@ -161,6 +161,145 @@ app.post("/api/mcp/test-connection", async (req, res) => {
     latencyMs,
     toolsAvailable: ["list_leads", "create_leads"],
     message: "Conexão MCP operacional e autenticada com sucesso."
+  });
+});
+
+const AUTOPILOT_ROTATION = [
+  { segment: "clinica odontologica", city: "Santos" },
+  { segment: "clinica estetica harmonizacao", city: "Santos" },
+  { segment: "imobiliaria", city: "Praia Grande" },
+  { segment: "oficina mecanica auto center", city: "São Vicente" },
+  { segment: "restaurante bistrot", city: "Guarujá" }
+];
+
+app.get("/api/automation/logs", async (_req, res) => {
+  const store = await readStore();
+  res.json(store.automationLogs || []);
+});
+
+app.post("/api/automation/logs", async (req, res) => {
+  const schema = z.object({
+    source: z.enum(["n8n-autopilot", "crm-manual", "n8n-outreach"]).default("n8n-autopilot"),
+    status: z.enum(["success", "partial", "error"]).default("success"),
+    niche: z.string().default("Geral"),
+    city: z.string().default("Baixada Santista"),
+    discovered: z.number().int().min(0).default(0),
+    created: z.number().int().min(0).default(0),
+    duplicates: z.number().int().min(0).default(0),
+    analyzed: z.number().int().min(0).default(0),
+    sent: z.number().int().min(0).default(0),
+    summary: z.string().min(1),
+    details: z.array(z.string()).optional()
+  });
+  const parsed = schema.parse(req.body || {});
+  const store = await readStore();
+  const entry: AutomationRunLog = {
+    id: crypto.randomUUID(),
+    ...parsed,
+    createdAt: new Date().toISOString()
+  };
+  store.automationLogs = [entry, ...(store.automationLogs || [])].slice(0, 50);
+  await writeStore(store);
+  res.status(201).json(entry);
+});
+
+app.post("/api/automation/autopilot", async (req, res) => {
+  const schema = z.object({
+    segment: z.string().optional(),
+    city: z.string().optional(),
+    count: z.number().int().min(1).max(15).default(5),
+    source: z.enum(["n8n-autopilot", "crm-manual"]).default("crm-manual")
+  });
+  const input = schema.parse(req.body || {});
+  const storeInitial = await readStore();
+
+  const rotationIndex = (storeInitial.automationLogs?.length || 0) % AUTOPILOT_ROTATION.length;
+  const fallbackTarget = AUTOPILOT_ROTATION[rotationIndex] ?? { segment: "clinica odontologica", city: "Santos" };
+  const segment = input.segment?.trim() || fallbackTarget.segment;
+  const city = input.city?.trim() || fallbackTarget.city;
+
+  const discoveredList = await discoverProspectingLeads({
+    segment,
+    city,
+    state: "SP",
+    count: input.count
+  });
+
+  const nonDuplicatePayloads = discoveredList
+    .filter((d) => !d.isDuplicate)
+    .map((d) => ({
+      name: d.name,
+      segment: d.segment,
+      city: d.city,
+      state: d.state,
+      address: d.address,
+      mapsUrl: d.mapsUrl,
+      website: d.website,
+      phone: d.phone,
+      whatsappUrl: d.whatsappUrl,
+      hasWhatsapp: d.hasWhatsapp,
+      siteStatus: d.siteStatus,
+      digitalPresence: d.digitalPresence,
+      opportunity: d.opportunity,
+      suggestedMessage: d.suggestedMessage,
+      sources: [`Piloto Automático (${input.source})`]
+    }));
+
+  const ingestion = nonDuplicatePayloads.length > 0
+    ? await ingestLeads({ leads: nonDuplicatePayloads, autoAnalyze: true })
+    : { success: true as const, created: 0, skipped: 0, leads: [] as Lead[], duplicates: [] as Array<{ name: string; duplicateId: string; reason: string }> };
+
+  const store = await readStore();
+
+  // Analisa eventuais leads "new" pendentes além dos recém-criados (até 10 por rodada)
+  const extraNew = store.leads.filter((l) => l.stage === "new").slice(0, 10);
+  const details: string[] = ingestion.leads.map(
+    (l) => `Criado & Analisado: ${l.name} (${l.city}) · Score ${l.score}/100`
+  );
+  for (const lead of extraNew) {
+    const analysis = await analyzeWithAi(lead);
+    Object.assign(lead, analysis);
+    lead.stage = "analyzed";
+    lead.analyzedAt = new Date().toISOString();
+    lead.updatedAt = new Date().toISOString();
+    lead.interactions.unshift({
+      id: crypto.randomUUID(),
+      type: "note",
+      content: `[Piloto Automático] Lead analisado com IA (Score ${lead.score}/100).`,
+      createdAt: new Date().toISOString()
+    });
+    details.push(`Analisado: ${lead.name} (${lead.city}) · Score ${lead.score}/100`);
+  }
+
+  const readyToSendLeads = store.leads
+    .filter((l) => l.stage === "analyzed" && l.hasWhatsapp && (l.phone || l.whatsappUrl))
+    .slice(0, 15);
+
+  const duplicatesCount = discoveredList.filter((d) => d.isDuplicate).length + ingestion.skipped;
+  const analyzedCount = ingestion.leads.length + extraNew.length;
+  const runLog: AutomationRunLog = {
+    id: crypto.randomUUID(),
+    source: input.source,
+    status: "success",
+    niche: segment,
+    city,
+    discovered: discoveredList.length,
+    created: ingestion.created,
+    duplicates: duplicatesCount,
+    analyzed: analyzedCount,
+    sent: 0,
+    summary: `Busca em ${city} (${segment}): ${discoveredList.length} encontradas, ${ingestion.created} novas salvas, ${analyzedCount} analisadas pela IA e ${readyToSendLeads.length} prontas para WhatsApp.`,
+    details,
+    createdAt: new Date().toISOString()
+  };
+
+  store.automationLogs = [runLog, ...(store.automationLogs || [])].slice(0, 50);
+  await writeStore(store);
+
+  res.json({
+    success: true,
+    runLog,
+    readyToSendLeads
   });
 });
 

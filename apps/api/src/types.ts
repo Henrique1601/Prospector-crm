@@ -108,8 +108,25 @@ export interface ResolvedPlacePreview {
   suggestedMessage?: string;
 }
 
+export interface AutomationRunLog {
+  id: string;
+  source: "n8n-autopilot" | "crm-manual" | "n8n-outreach";
+  status: "success" | "partial" | "error";
+  niche: string;
+  city: string;
+  discovered: number;
+  created: number;
+  duplicates: number;
+  analyzed: number;
+  sent: number;
+  summary: string;
+  details?: string[];
+  createdAt: string;
+}
+
 export interface Store {
   leads: Lead[];
+  automationLogs?: AutomationRunLog[];
 }
 
 export interface CityConversionStats {
