@@ -50,7 +50,7 @@ import {
   Users,
   X
 } from "lucide-react";
-import { api } from "./api";
+import { api, setStoredCrmToken } from "./api";
 import { BatchImportModal } from "./BatchImportModal";
 import { ProposalModal } from "./ProposalModal";
 import { ApproachPlaybookModal } from "./ApproachPlaybookModal";
@@ -302,6 +302,9 @@ export function App() {
   const [aiMode, setAiMode] = useState("local");
   const [storageMode, setStorageMode] = useState<"local-file" | "temporary" | "neon">("local-file");
   const [error, setError] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authTokenInput, setAuthTokenInput] = useState("");
+  const [authError, setAuthError] = useState("");
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -325,6 +328,9 @@ export function App() {
 
   useEffect(() => {
     void load();
+    const onUnauthorized = () => setAuthRequired(true);
+    window.addEventListener("prospector:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("prospector:unauthorized", onUnauthorized);
   }, []);
 
   // Global Keyboard Shortcuts (Ctrl+K = Command Palette, Ctrl+B = Sidebar, Escape = Close Topmost Overlay)
@@ -979,6 +985,50 @@ export function App() {
         }}
         viewMode={pipelineViewMode}
       />
+
+      {authRequired && (
+        <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Autenticação do CRM">
+          <div className="drawer-scrim" />
+          <form
+            className="modal auth-lock-modal"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setAuthError("");
+              try {
+                await api.verifyAuth(authTokenInput.trim());
+                setStoredCrmToken(authTokenInput.trim());
+                setAuthRequired(false);
+                setError("");
+                void load();
+              } catch (err) {
+                setAuthError(err instanceof Error ? err.message : "Chave inválida");
+              }
+            }}
+          >
+            <div className="section-title">
+              <div>
+                <span className="eyebrow">Acesso Protegido</span>
+                <h2>Desbloquear Prospector CRM</h2>
+              </div>
+            </div>
+            {authError && <div className="error-banner">{authError}</div>}
+            <label className="field">
+              <span>Chave de acesso (`CRM_ACCESS_TOKEN`)</span>
+              <input
+                type="password"
+                required
+                autoFocus
+                value={authTokenInput}
+                onChange={(e) => setAuthTokenInput(e.target.value)}
+                placeholder="Digite sua chave de acesso…"
+              />
+            </label>
+            <button type="submit" className="primary full">
+              Entrar no CRM
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

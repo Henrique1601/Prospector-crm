@@ -89,6 +89,7 @@ export function LeadDrawer({
   const [demoUrlInput, setDemoUrlInput] = useState(lead.demoUrl || "");
   const [selectedPlatform, setSelectedPlatform] = useState<DemoPlatform>(lead.demoPlatform || "lovable");
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [evoStatus, setEvoStatus] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [demoForm, setDemoForm] = useState<{
     projectType: DemoProjectType;
@@ -700,19 +701,53 @@ Próxima ação: ${lead.nextAction || "Retornar contato"}`);
                 </div>
 
                 {currentMessage && waDirectUrl && (
-                  <a
-                    href={waDirectUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="whatsapp-send-ready-btn"
-                    onClick={() => {
-                      api.interaction(lead.id, `Iniciou contato no WhatsApp com abordagem: ${approachNames[selectedApproach]}`).then(onChanged).catch(() => {});
-                    }}
-                  >
-                    <MessageCircle size={15} />
-                    <span>Abrir WhatsApp com esta mensagem</span>
-                    <ExternalLink size={12} />
-                  </a>
+                  <div className="drawer-wa-actions-stack">
+                    <a
+                      href={waDirectUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="whatsapp-send-ready-btn"
+                      onClick={() => {
+                        void api.update(lead.id, { lastApproachType: selectedApproach }).catch(() => {});
+                        api.interaction(lead.id, `Iniciou contato no WhatsApp com abordagem: ${approachNames[selectedApproach]}`).then(onChanged).catch(() => {});
+                      }}
+                    >
+                      <MessageCircle size={15} />
+                      <span>Abrir WhatsApp com esta mensagem</span>
+                      <ExternalLink size={12} />
+                    </a>
+
+                    <button
+                      type="button"
+                      className="evolution-send-btn"
+                      disabled={busy === "evolution"}
+                      onClick={async () => {
+                        setEvoStatus(null);
+                        setBusy("evolution");
+                        try {
+                          const res = await api.sendWhatsapp(lead.id, currentMessage, selectedApproach);
+                          onChanged(res.lead);
+                          setEvoStatus({ type: "ok", text: "Mensagem enviada via Evolution API e estágio atualizado!" });
+                        } catch (err) {
+                          setEvoStatus({
+                            type: "err",
+                            text: err instanceof Error ? err.message : "Erro ao enviar pela Evolution API"
+                          });
+                        } finally {
+                          setBusy("");
+                        }
+                      }}
+                    >
+                      <Send size={14} />
+                      <span>{busy === "evolution" ? "Enviando via Evolution…" : "Enviar agora via Evolution API"}</span>
+                    </button>
+
+                    {evoStatus && (
+                      <div className={`evo-send-feedback ${evoStatus.type}`}>
+                        {evoStatus.text}
+                      </div>
+                    )}
+                  </div>
                 )}
               </section>
 
@@ -1109,6 +1144,33 @@ Próxima ação: ${lead.nextAction || "Retornar contato"}`);
                       }
                     />
                   </label>
+                </div>
+
+                <div className="cadence-quick-row">
+                  <span className="cadence-label">Cadência rápida:</span>
+                  {[
+                    { days: 2, label: "D+2 (Lembrete leve)", action: "Follow-up D+2: perguntar se conseguiu ver a prévia" },
+                    { days: 5, label: "D+5 (Prova de valor)", action: "Follow-up D+5: enviar comparativo rápido / ROI" },
+                    { days: 10, label: "D+10 (Último toque)", action: "Follow-up D+10: encerramento educado de ciclo" }
+                  ].map((c) => (
+                    <button
+                      key={c.days}
+                      type="button"
+                      className="cadence-chip-btn"
+                      onClick={() => {
+                        const dt = new Date();
+                        dt.setDate(dt.getDate() + c.days);
+                        void act("followup", () =>
+                          api.update(lead.id, {
+                            nextFollowUp: dt.toISOString(),
+                            nextAction: c.action
+                          })
+                        );
+                      }}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
                 </div>
 
                 {googleCalendarUrl && (

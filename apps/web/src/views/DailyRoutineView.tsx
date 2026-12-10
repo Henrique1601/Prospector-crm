@@ -99,7 +99,7 @@ const CITIES = [
   { name: "Cubatão", cityName: "Cubatão, SP" }
 ];
 
-export function DailyRoutineView({ onOpenBatchImport, onLeadsImported }: DailyRoutineViewProps) {
+export function DailyRoutineView({ leads = [], onOpenBatchImport, onLeadsImported }: DailyRoutineViewProps) {
   const [selectedNiche, setSelectedNiche] = useState<NichePreset>(NICHES[0]);
   const [selectedCity, setSelectedCity] = useState(CITIES[0]);
   const [leadCount, setLeadCount] = useState(5);
@@ -110,6 +110,40 @@ export function DailyRoutineView({ onOpenBatchImport, onLeadsImported }: DailyRo
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
   const [copiedScraperQueries, setCopiedScraperQueries] = useState(false);
+  const [checklist, setChecklist] = useState<Record<string, boolean>>(() => {
+    try {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const saved = localStorage.getItem(`prospector_checklist_${todayKey}`);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleTask = (id: string) => {
+    setChecklist((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        const todayKey = new Date().toISOString().slice(0, 10);
+        localStorage.setItem(`prospector_checklist_${todayKey}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const newLeadsPending = leads.filter((l) => l.stage === "new").length;
+  const followupsDue = leads.filter((l) => Boolean(l.nextFollowUp && l.nextFollowUp.slice(0, 10) <= todayIso)).length;
+  const contactedToday = leads.filter((l) => ["contacted", "replied", "meeting", "proposal", "won"].includes(l.stage) && l.updatedAt?.slice(0, 10) === todayIso).length;
+
+  const routineTasks = [
+    { id: "analyze", label: `Analisar leads pendentes (${newLeadsPending} na fila)`, autoDone: newLeadsPending === 0 && leads.length > 0 },
+    { id: "outreach", label: `Realizar 10 novas abordagens (${Math.min(contactedToday, 10)}/10 hoje)`, autoDone: contactedToday >= 10 },
+    { id: "followup", label: `Responder follow-ups agendados (${followupsDue} pendentes)`, autoDone: false },
+    { id: "demo", label: "Enviar pelo menos 1 prévia/demo IA para lead interessado", autoDone: false }
+  ];
 
   const handleStartAiDiscovery = async () => {
     setScanning(true);
@@ -216,6 +250,34 @@ export function DailyRoutineView({ onOpenBatchImport, onLeadsImported }: DailyRo
             <Layers size={14} />
             <span>Importação em Massa</span>
           </button>
+        </div>
+      </div>
+
+      <div className="routine-checklist-card double-bezel-inner">
+        <div className="routine-checklist-header">
+          <div>
+            <span className="eyebrow">Checklist Diário Operacional</span>
+            <h3>Execução Comercial de Hoje</h3>
+          </div>
+          <span className="routine-progress-pill">
+            {routineTasks.filter((t) => checklist[t.id] ?? t.autoDone).length}/{routineTasks.length} concluídas
+          </span>
+        </div>
+        <div className="routine-checklist-grid">
+          {routineTasks.map((task) => {
+            const done = checklist[task.id] ?? task.autoDone;
+            return (
+              <button
+                key={task.id}
+                type="button"
+                className={`routine-task-item ${done ? "done" : ""}`}
+                onClick={() => toggleTask(task.id)}
+              >
+                {done ? <CheckSquare size={16} /> : <Square size={16} />}
+                <span>{task.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

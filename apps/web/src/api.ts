@@ -3,8 +3,26 @@ import type { ConversionAnalytics, DashboardData, DemoPlatform, DemoPrimaryGoal,
 const productionApiUrl = "https://api-prospector-delta.vercel.app";
 export const apiBaseUrl = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "" : productionApiUrl)).replace(/\/$/, "");
 
+export function getStoredCrmToken(): string {
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem("prospector_crm_token") || "";
+}
+
+export function setStoredCrmToken(token: string) {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem("prospector_crm_token", token);
+  else localStorage.removeItem("prospector_crm_token");
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${url}`, { headers: { "Content-Type": "application/json" }, ...options });
+  const token = getStoredCrmToken();
+  const baseHeaders: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) baseHeaders["x-crm-token"] = token;
+
+  const response = await fetch(`${apiBaseUrl}${url}`, {
+    ...options,
+    headers: { ...baseHeaders, ...(options?.headers as Record<string, string> | undefined) }
+  });
   const contentType = response.headers.get("content-type") || "";
   if (!response.ok) {
     let message = `Servidor da API indisponível (HTTP ${response.status})`;
@@ -15,6 +33,9 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       } catch {
         // Ignore malformed JSON error payload
       }
+    }
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("prospector:unauthorized"));
     }
     throw new Error(message);
   }
@@ -65,5 +86,14 @@ export const api = {
   getPublicProposal: (id: string) => request<import("./types").PublicProposalData>(`/api/proposals/${id}/public`),
   mcpStatus: () => request<import("./types").McpStatusResponse>("/api/mcp/status"),
   testMcpConnection: (token?: string) => request<import("./types").McpTestResponse>("/api/mcp/test-connection", { method: "POST", body: JSON.stringify({ token }) }),
+  authStatus: () => request<{ protected: boolean }>("/api/auth/status"),
+  verifyAuth: (token: string) => request<{ ok: boolean; protected: boolean }>("/api/auth/verify", { method: "POST", body: JSON.stringify({ token }) }),
+  sendWhatsapp: (id: string, message: string, approachType?: string) =>
+    request<{ success: boolean; lead: Lead }>(`/api/leads/${id}/send-whatsapp`, {
+      method: "POST",
+      body: JSON.stringify({ message, approachType })
+    }),
+  approvePublicProposal: (id: string) =>
+    request<{ success: boolean; proposalId: string; stage: Stage }>(`/api/proposals/${id}/approve`, { method: "POST" }),
   exportCsvUrl: () => `${apiBaseUrl}/api/leads/export/csv`
 };

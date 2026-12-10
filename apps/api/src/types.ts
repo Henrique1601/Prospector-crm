@@ -81,6 +81,7 @@ export interface Lead {
   createdAt: string;
   updatedAt: string;
   analyzedAt?: string;
+  lastApproachType?: string;
 }
 
 export interface ResolvedPlacePreview {
@@ -131,6 +132,14 @@ export interface SegmentConversionStats {
   winRate: number;
 }
 
+export interface ApproachConversionStats {
+  approach: string;
+  total: number;
+  replies: number;
+  won: number;
+  responseRate: number;
+}
+
 export interface ConversionAnalytics {
   totalLeads: number;
   contactedLeads: number;
@@ -144,4 +153,5 @@ export interface ConversionAnalytics {
   proposalToWonRate: number;
   cities: CityConversionStats[];
   segments: SegmentConversionStats[];
+  approachStats?: ApproachConversionStats[];
 }

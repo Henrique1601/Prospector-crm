@@ -130,6 +130,45 @@ export function AnalyticsView({ leads, dashboard }: AnalyticsViewProps = {}) {
             </div>
           </div>
 
+          {/* Teste A/B de Abordagens */}
+          {data.approachStats && data.approachStats.length > 0 && (
+            <div className="analytics-section-card double-bezel-inner">
+              <div className="analytics-section-header">
+                <div className="section-header-icon">
+                  <MessageSquare size={18} className="text-teal" />
+                </div>
+                <div>
+                  <h3>Teste A/B de Abordagens Comerciais</h3>
+                  <small>Descubra qual variação de mensagem gera mais respostas no WhatsApp</small>
+                </div>
+              </div>
+              <div className="analytics-table-wrap">
+                <table className="analytics-table">
+                  <thead>
+                    <tr>
+                      <th>Abordagem</th>
+                      <th>Leads Abordados</th>
+                      <th>Respostas</th>
+                      <th>Fechados</th>
+                      <th>Taxa de Resposta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.approachStats.map((a) => (
+                      <tr key={a.approach}>
+                        <td><strong>{a.approach}</strong></td>
+                        <td>{a.total}</td>
+                        <td>{a.replies}</td>
+                        <td><span className="badge-won">{a.won}</span></td>
+                        <td><strong className="text-mint">{a.responseRate}%</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Performance por Cidade */}
           <div className="analytics-section-card double-bezel-inner">
             <div className="analytics-section-header">

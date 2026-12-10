@@ -11,7 +11,7 @@ import { handleMcpRequest } from "./mcp.js";
 import { discoverProspectingLeads } from "./prospecting.js";
 import { generateScraperQueries, liveScrapeGoogleMaps, parseGoogleMapsScraperInput } from "./scraper.js";
 import { readStore, writeStore } from "./store.js";
-import { stages, type CityConversionStats, type ConversionAnalytics, type DemoVersion, type Lead, type SegmentConversionStats } from "./types.js";
+import { stages, type ApproachConversionStats, type CityConversionStats, type ConversionAnalytics, type DemoVersion, type Lead, type SegmentConversionStats } from "./types.js";
 
 const app = express();
 app.use(cors());
@@ -28,6 +28,39 @@ app.all("/api/mcp", async (req, res) => {
 });
 
 app.use(express.json({ limit: "5mb" }));
+
+app.get("/api/auth/status", (_req, res) => {
+  res.json({ protected: Boolean(process.env.CRM_ACCESS_TOKEN) });
+});
+
+app.post("/api/auth/verify", (req, res) => {
+  const configuredToken = process.env.CRM_ACCESS_TOKEN;
+  if (!configuredToken) return res.json({ ok: true, protected: false });
+  const { token } = z.object({ token: z.string().min(1) }).parse(req.body || {});
+  if (!isValidIntegrationToken(`Bearer ${token}`, configuredToken)) {
+    return res.status(401).json({ ok: false, message: "Chave de acesso inválida" });
+  }
+  return res.json({ ok: true, protected: true });
+});
+
+app.use("/api", (req, res, next) => {
+  const configuredToken = process.env.CRM_ACCESS_TOKEN;
+  if (!configuredToken) return next();
+
+  const publicPaths = ["/health", "/auth/status", "/auth/verify", "/mcp", "/integrations/leads", "/webhooks/lead"];
+  if (publicPaths.some((p) => req.path === p) || /^\/proposals\/[^/]+\/(public|approve)$/.test(req.path)) {
+    return next();
+  }
+
+  const headerToken = req.headers["x-crm-token"]
+    ? `Bearer ${String(req.headers["x-crm-token"])}`
+    : req.headers.authorization;
+
+  if (!isValidIntegrationToken(headerToken, configuredToken)) {
+    return res.status(401).json({ message: "Autenticação necessária para acessar o CRM." });
+  }
+  return next();
+});
 
 app.get("/api/health", (_req, res) => res.json({
   ok: true,
@@ -311,6 +344,28 @@ app.get("/api/analytics/conversion", async (_req, res) => {
     };
   }).sort((a, b) => b.total - a.total);
 
+  // Breakdown por Tipo de Abordagem (Teste A/B)
+  const approachMap = new Map<string, Lead[]>();
+  for (const lead of leads) {
+    if (["new", "analyzed"].includes(lead.stage) && !lead.lastApproachType) continue;
+    const approach = lead.lastApproachType || "direct";
+    if (!approachMap.has(approach)) approachMap.set(approach, []);
+    approachMap.get(approach)!.push(lead);
+  }
+
+  const approachStats: ApproachConversionStats[] = Array.from(approachMap.entries()).map(([approach, list]) => {
+    const total = list.length;
+    const replies = list.filter((l) => ["replied", "meeting", "proposal", "won"].includes(l.stage)).length;
+    const won = list.filter((l) => l.stage === "won").length;
+    return {
+      approach,
+      total,
+      replies,
+      won,
+      responseRate: total > 0 ? Math.round((replies / total) * 100) : 0
+    };
+  }).sort((a, b) => b.responseRate - a.responseRate || b.total - a.total);
+
   const analytics: ConversionAnalytics = {
     totalLeads,
     contactedLeads,
@@ -323,7 +378,8 @@ app.get("/api/analytics/conversion", async (_req, res) => {
     replyToProposalRate,
     proposalToWonRate,
     cities,
-    segments
+    segments,
+    approachStats
   };
 
   res.json(analytics);
@@ -802,33 +858,71 @@ app.post("/api/leads/:id/audit", async (req, res) => {
 
   const hasWebsite = Boolean(lead.website && !lead.website.includes("wa.me"));
   const isWeak = lead.siteStatus === "weak";
-  const mobileSpeedScore = !hasWebsite ? 0 : isWeak ? 34 : 78;
-  const loadTimeEstimate = !hasWebsite ? "Inexistente" : isWeak ? "4.2s no celular" : "2.1s";
-  const hasFloatingWhatsapp = Boolean(lead.hasWhatsapp && hasWebsite && lead.digitalPresence === "high");
-  const hasLocalSeo = lead.siteStatus === "good";
-  const hasSsl = Boolean(lead.website && lead.website.startsWith("https://"));
-  const trafficLossEstimate = !hasWebsite
-    ? "100% das buscas na internet em Santos/Região vão direto para concorrentes"
-    : "53% dos visitantes no celular abandonam antes do carregamento";
+  let mobileSpeedScore = !hasWebsite ? 0 : isWeak ? 34 : 78;
+  let loadTimeEstimate = !hasWebsite ? "Inexistente" : isWeak ? "4.2s no celular" : "2.1s";
+  let hasFloatingWhatsapp = Boolean(lead.hasWhatsapp && hasWebsite && lead.digitalPresence === "high");
+  let hasLocalSeo = lead.siteStatus === "good";
+  let hasSsl = Boolean(lead.website && lead.website.startsWith("https://"));
 
   const criticalIssues: string[] = [];
   if (!hasWebsite) {
     criticalIssues.push("Ausência de site próprio: perde clientes qualificados que buscam no Google");
     criticalIssues.push("Dependência de algoritmos de terceiros (Instagram/Facebook)");
     criticalIssues.push("Sem botão flutuante de WhatsApp para contato em 1 clique");
-  } else if (isWeak) {
-    criticalIssues.push("Velocidade no celular lenta (mais de 4 segundos para abrir)");
-    criticalIssues.push("Falta de botão flutuante de WhatsApp fixo no rodapé");
-    criticalIssues.push("SEO Local fraco: não ranqueia nas buscas principais da Baixada Santista");
   } else {
-    criticalIssues.push("Pode melhorar a taxa de conversão com layout moderno e CTA mais agressivo");
-    criticalIssues.push("Oportunidade de catálogo integrado ou agendamento online");
+    // Verificação HTTP real com timeout curto
+    try {
+      const targetUrl = lead.website!.startsWith("http") ? lead.website! : `https://${lead.website!}`;
+      const started = performance.now();
+      const siteRes = await fetch(targetUrl, { signal: AbortSignal.timeout(3500), redirect: "follow" });
+      const elapsedMs = Math.round(performance.now() - started);
+      hasSsl = siteRes.url.startsWith("https://");
+      const html = (await siteRes.text()).slice(0, 80_000).toLowerCase();
+      const hasViewport = html.includes("name=\"viewport\"") || html.includes("name='viewport'");
+      const hasWaLink = html.includes("wa.me") || html.includes("api.whatsapp.com");
+      const hasTitle = /<title>[^<]{3,}<\/title>/.test(html);
+
+      loadTimeEstimate = `${(elapsedMs / 1000).toFixed(1)}s (medido agora)`;
+      hasFloatingWhatsapp = hasWaLink;
+      hasLocalSeo = hasTitle && hasViewport;
+      let computedScore = 92;
+      if (!hasSsl) computedScore -= 18;
+      if (!hasViewport) computedScore -= 22;
+      if (!hasWaLink) computedScore -= 15;
+      if (!hasTitle) computedScore -= 10;
+      if (elapsedMs > 2500) computedScore -= 20;
+      else if (elapsedMs > 1200) computedScore -= 8;
+      mobileSpeedScore = Math.max(15, Math.min(98, computedScore));
+
+      if (!hasSsl) criticalIssues.push("Site sem certificado SSL (HTTPS) válido — navegador exibe alerta de insegurança");
+      if (!hasViewport) criticalIssues.push("Sem tag viewport responsiva — layout quebra ou fica minúsculo no celular");
+      if (!hasWaLink) criticalIssues.push("Nenhum link/botão direto de WhatsApp encontrado no HTML do site");
+      if (elapsedMs > 1500) criticalIssues.push(`Tempo de resposta lento (${(elapsedMs / 1000).toFixed(1)}s) — ideal abaixo de 1.5s`);
+      if (criticalIssues.length === 0) {
+        criticalIssues.push("Site ativo, porém com espaço para melhorar CTA e funil de conversão no WhatsApp");
+      }
+    } catch {
+      if (isWeak) {
+        criticalIssues.push("Velocidade no celular lenta (mais de 4 segundos para abrir)");
+        criticalIssues.push("Falta de botão flutuante de WhatsApp fixo no rodapé");
+        criticalIssues.push("SEO Local fraco: não ranqueia nas buscas principais da Baixada Santista");
+      } else {
+        criticalIssues.push("Site não respondeu ao teste automático rápido — verificar estabilidade/SSL");
+        criticalIssues.push("Oportunidade de landing page ultra-rápida integrada ao WhatsApp");
+      }
+    }
   }
+
+  const trafficLossEstimate = !hasWebsite
+    ? "100% das buscas na internet em Santos/Região vão direto para concorrentes"
+    : mobileSpeedScore < 60
+    ? "53% dos visitantes no celular abandonam antes do carregamento"
+    : "Conversão pode dobrar com CTA direto para WhatsApp e SEO local";
 
   const cleanFirstName = lead.name.split(" ")[0];
   const auditMessage = !hasWebsite
     ? `Fala ${cleanFirstName}, tudo bem? Analisei a presença online da ${lead.name} em ${lead.city} e notei que vocês ainda não possuem site próprio no Google Maps. Hoje, mais de 80% das pessoas pesquisam no celular antes de contratar ${lead.segment.toLowerCase()}. Sem site com botão direto de WhatsApp, esses clientes acabam fechando com quem já aparece no topo. Montei uma demonstração rápida de como ficaria a presença digital de vocês: leva menos de 1 minuto para ver. Posso te enviar o link?`
-    : `Fala ${cleanFirstName}, tudo bem? Fiz um raio-x técnico rápido do site da ${lead.name} e notei que no celular ele leva cerca de ${loadTimeEstimate} para carregar, além de não ter botão flutuante para o WhatsApp. Hoje mais de 53% dos clientes em ${lead.city} desistem se o site demorar mais de 3 segundos. Desenvolvo sites ultra-rápidos (abrem em menos de 1.5s) que dobram os contatos no WhatsApp. Posso te mostrar uma demonstração sem compromisso?`;
+    : `Fala ${cleanFirstName}, tudo bem? Fiz um raio-x técnico rápido do site da ${lead.name} e notei que no celular ele leva cerca de ${loadTimeEstimate} para carregar${!hasFloatingWhatsapp ? ", além de não ter botão direto para o WhatsApp" : ""}. Hoje mais de 53% dos clientes em ${lead.city} desistem se o site demorar mais de 3 segundos. Desenvolvo sites ultra-rápidos (abrem em menos de 1.5s) que dobram os contatos no WhatsApp. Posso te mostrar uma demonstração sem compromisso?`;
 
   res.json({
     leadId: lead.id,
@@ -925,6 +1019,90 @@ app.get("/api/proposals/:id/public", async (req, res) => {
     },
     approvalWhatsappUrl: `https://wa.me/5513991383222?text=${encodeURIComponent(`Olá Henrique! Vi a proposta comercial online da ${lead.name} e gostaria de aprovar o projeto do site!`)}`
   });
+});
+
+app.post("/api/proposals/:id/approve", async (req, res) => {
+  const store = await readStore();
+  const lead = store.leads.find((item) => item.id === req.params.id);
+  if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
+
+  if (["new", "analyzed", "contacted", "replied", "meeting"].includes(lead.stage)) {
+    lead.stage = "proposal";
+  }
+  lead.interactions.unshift({
+    id: crypto.randomUUID(),
+    type: "reply",
+    content: "Cliente clicou em Aprovar Proposta Comercial na página pública (?proposta=).",
+    createdAt: new Date().toISOString()
+  });
+  lead.updatedAt = new Date().toISOString();
+  await writeStore(store);
+
+  res.json({
+    success: true,
+    proposalId: `PROP-${lead.id.substring(0, 8).toUpperCase()}`,
+    stage: lead.stage
+  });
+});
+
+app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
+  const schema = z.object({
+    message: z.string().min(1),
+    approachType: z.string().optional()
+  });
+  const { message, approachType } = schema.parse(req.body || {});
+  const store = await readStore();
+  const lead = store.leads.find((item) => item.id === req.params.id);
+  if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
+
+  const evoUrl = (process.env.EVOLUTION_API_URL || "").replace(/\/$/, "");
+  const evoKey = process.env.EVOLUTION_API_KEY || "";
+  const evoInstance = process.env.EVOLUTION_INSTANCE || "principal";
+  if (!evoUrl || !evoKey) {
+    return res.status(503).json({
+      message: "Evolution API não configurada no servidor (defina EVOLUTION_API_URL e EVOLUTION_API_KEY no .env)."
+    });
+  }
+
+  const rawDigits = (lead.phone || lead.whatsappUrl || "").replace(/\D/g, "");
+  if (rawDigits.length < 10) {
+    return res.status(400).json({ message: "Este lead não possui telefone/WhatsApp válido para envio." });
+  }
+  const recipientNumber = rawDigits.startsWith("55") ? rawDigits : `55${rawDigits}`;
+
+  const evoRes = await fetch(`${evoUrl}/message/sendText/${encodeURIComponent(evoInstance)}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: evoKey
+    },
+    body: JSON.stringify({ number: recipientNumber, text: message }),
+    signal: AbortSignal.timeout(10000)
+  });
+
+  if (!evoRes.ok) {
+    const errText = await evoRes.text().catch(() => "");
+    return res.status(502).json({
+      message: `Falha ao enviar pela Evolution API (HTTP ${evoRes.status}). ${errText.slice(0, 120)}`
+    });
+  }
+
+  if (lead.stage === "new" || lead.stage === "analyzed") {
+    lead.stage = "contacted";
+  }
+  if (approachType) {
+    lead.lastApproachType = approachType;
+  }
+  lead.interactions.unshift({
+    id: crypto.randomUUID(),
+    type: "whatsapp",
+    content: `[Evolution API${approachType ? ` · ${approachType}` : ""}] Mensagem enviada: ${message}`,
+    createdAt: new Date().toISOString()
+  });
+  lead.updatedAt = new Date().toISOString();
+  await writeStore(store);
+
+  res.json({ success: true, lead });
 });
 
 app.post("/api/leads/:id/interactions", async (req, res) => {

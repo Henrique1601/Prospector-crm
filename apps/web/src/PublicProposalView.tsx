@@ -11,6 +11,7 @@ interface PublicProposalViewProps {
 export function PublicProposalView({ leadId, onBackToCrm }: PublicProposalViewProps) {
   const [loading, setLoading] = useState(true);
   const [proposal, setProposal] = useState<PublicProposalData | null>(null);
+  const [approved, setApproved] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -169,9 +170,15 @@ export function PublicProposalView({ leadId, onBackToCrm }: PublicProposalViewPr
             target="_blank"
             rel="noreferrer"
             className="btn-approve-wa"
+            onClick={() => {
+              if (!approved) {
+                setApproved(true);
+                void api.approvePublicProposal(leadId).catch(() => {});
+              }
+            }}
           >
             <MessageCircle size={18} />
-            <span>Aprovar Proposta no WhatsApp</span>
+            <span>{approved ? "Aprovação Registrada! Abrindo WhatsApp…" : "Aprovar Proposta no WhatsApp"}</span>
           </a>
         </div>
       </main>
