@@ -63,6 +63,67 @@ export interface DiscoverParams {
 }
 
 /**
+ * Searches real local establishments via Google Places API (New) when GOOGLE_MAPS_API_KEY is configured
+ */
+async function fetchGooglePlacesReal(
+  city: string,
+  state: string,
+  segment: string,
+  count: number
+): Promise<Array<{
+  name: string;
+  address?: string;
+  phone?: string;
+  website?: string;
+  mapsUrl?: string;
+}>> {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!apiKey) return [];
+
+  try {
+    const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask":
+          "places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri"
+      },
+      body: JSON.stringify({
+        textQuery: `${segment} em ${city}, ${state}, Brasil`,
+        languageCode: "pt-BR",
+        maxResultCount: Math.min(20, Math.max(5, count))
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      places?: Array<{
+        displayName?: { text?: string };
+        formattedAddress?: string;
+        nationalPhoneNumber?: string;
+        internationalPhoneNumber?: string;
+        websiteUri?: string;
+        googleMapsUri?: string;
+      }>;
+    };
+
+    return (data.places || [])
+      .filter((p) => p.displayName?.text)
+      .map((p) => ({
+        name: p.displayName!.text!,
+        address: p.formattedAddress,
+        phone: p.nationalPhoneNumber || p.internationalPhoneNumber,
+        website: p.websiteUri,
+        mapsUrl: p.googleMapsUri
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Searches real local establishments via OpenStreetMap Overpass API
  */
 async function fetchOverpassPlaces(city: string, segment: string): Promise<Array<{
@@ -188,8 +249,63 @@ export async function discoverProspectingLeads(
 
   const candidates: ResolvedPlacePreview[] = [];
 
+  // 0. Priority: Google Places API (New) when GOOGLE_MAPS_API_KEY is configured
+  const googlePlaces = await fetchGooglePlacesReal(city, state, segment, count);
+  for (const place of googlePlaces) {
+    const key = `${place.name.toLowerCase().trim()}|${city.toLowerCase().trim()}`;
+    if (existingSet.has(key) || candidates.some((c) => c.name.toLowerCase() === place.name.toLowerCase())) {
+      continue;
+    }
+
+    const hasRealPhone = Boolean(place.phone && place.phone.replace(/\D/g, "").length >= 10);
+    const waRes = hasRealPhone
+      ? resolveLeadWhatsapp({ phone: place.phone, website: place.website, hasWhatsapp: true })
+      : { phone: undefined, hasWhatsapp: false, whatsappUrl: undefined };
+    const siteInfo = classifyWebsite(place.website);
+    const leadForEval: Lead = {
+      id: "temp",
+      name: place.name,
+      segment,
+      city,
+      state,
+      stage: "new",
+      score: siteInfo.siteStatus === "none" ? 90 : 76,
+      priority: siteInfo.siteStatus === "none" ? "urgent" : "high",
+      siteStatus: siteInfo.siteStatus,
+      digitalPresence: siteInfo.digitalPresence,
+      sources: [],
+      interactions: [],
+      createdAt: "",
+      updatedAt: ""
+    };
+    const local = localAnalysis(leadForEval);
+
+    candidates.push({
+      sourceUrl: place.mapsUrl || `gmaps-${place.name.toLowerCase().replace(/\s+/g, "-")}`,
+      name: place.name,
+      segment,
+      city,
+      state,
+      address: place.address,
+      mapsUrl: place.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name} ${city} ${state}`)}`,
+      website: siteInfo.isWhatsappOnly ? undefined : siteInfo.website,
+      phone: waRes.phone,
+      hasWhatsapp: waRes.hasWhatsapp,
+      whatsappUrl: waRes.whatsappUrl,
+      siteStatus: siteInfo.siteStatus,
+      digitalPresence: siteInfo.digitalPresence,
+      opportunity: local.opportunity || "Presença digital com foco em agendamentos no WhatsApp",
+      score: local.score || 84,
+      priority: local.priority || "high",
+      suggestedMessage: local.suggestedMessage,
+      isDuplicate: false
+    });
+
+    if (candidates.length >= count) break;
+  }
+
   // 1. Try AI-assisted generation first if API key is present
-  const aiResults = await fetchAiGeneratedLeads(city, state, segment, count);
+  const aiResults = candidates.length < count ? await fetchAiGeneratedLeads(city, state, segment, count) : null;
   if (aiResults && aiResults.length > 0) {
     for (const item of aiResults) {
       const key = `${item.name.toLowerCase().trim()}|${city.toLowerCase().trim()}`;

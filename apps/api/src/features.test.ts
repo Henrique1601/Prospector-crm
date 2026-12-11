@@ -40,11 +40,14 @@ describe("Novas funcionalidades de segurança, proposta e disparo", () => {
 
   it("retorna 503 amigável em /api/leads/:id/send-whatsapp quando Evolution API não configurada", async () => {
     const leadsRes = await request(app).get("/api/leads");
-    const firstId = leadsRes.body[0]?.id;
-    expect(firstId).toBeTruthy();
+    const cleanLead = leadsRes.body.find(
+      (l: { interactions?: Array<{ content: string }> }) =>
+        !l.interactions?.some((i) => /não tenho interesse|parar|remover/i.test(i.content))
+    );
+    expect(cleanLead?.id).toBeTruthy();
 
     const res = await request(app)
-      .post(`/api/leads/${firstId}/send-whatsapp`)
+      .post(`/api/leads/${cleanLead.id}/send-whatsapp`)
       .send({ message: "Olá, teste!", approachType: "curiosity" });
 
     expect(res.status).toBe(503);
@@ -80,19 +83,21 @@ describe("Novas funcionalidades de segurança, proposta e disparo", () => {
   });
 
   it("retorna 503 em /api/leads/:id/verify-whatsapp quando Evolution API não está configurada e bloqueia opt-out em send-whatsapp", async () => {
-    const leadsRes = await request(app).get("/api/leads");
-    const firstId = leadsRes.body[0]?.id;
-    expect(firstId).toBeTruthy();
+    const createdRes = await request(app)
+      .post("/api/leads")
+      .send({ name: "Lead Teste OptOut", segment: "Teste", city: "Santos", state: "SP", phone: "13991112233" });
+    const testId = createdRes.body.id;
+    expect(testId).toBeTruthy();
 
-    const verifyRes = await request(app).post(`/api/leads/${firstId}/verify-whatsapp`);
+    const verifyRes = await request(app).post(`/api/leads/${testId}/verify-whatsapp`);
     expect([400, 503]).toContain(verifyRes.status);
 
     await request(app)
-      .post(`/api/leads/${firstId}/interactions`)
+      .post(`/api/leads/${testId}/interactions`)
       .send({ type: "reply", content: "Não tenho interesse, favor parar." });
 
     const blockedRes = await request(app)
-      .post(`/api/leads/${firstId}/send-whatsapp`)
+      .post(`/api/leads/${testId}/send-whatsapp`)
       .send({ message: "Oi de novo" });
 
     expect(blockedRes.status).toBe(409);
