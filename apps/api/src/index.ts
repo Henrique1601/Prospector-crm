@@ -272,7 +272,14 @@ app.post("/api/automation/autopilot", async (req, res) => {
   }
 
   const readyToSendLeads = store.leads
-    .filter((l) => l.stage === "analyzed" && l.hasWhatsapp && (l.phone || l.whatsappUrl))
+    .filter((l) => {
+      if (l.stage !== "analyzed" || !l.hasWhatsapp || !(l.phone || l.whatsappUrl)) return false;
+      const hasOptOut = l.interactions?.some((i) =>
+        /não tenho interesse|nao tenho interesse|parar|remover|opt-out/i.test(i.content)
+      );
+      const alreadyMessaged = l.interactions?.some((i) => i.type === "whatsapp");
+      return !hasOptOut && !alreadyMessaged;
+    })
     .slice(0, 15);
 
   const duplicatesCount = discoveredList.filter((d) => d.isDuplicate).length + ingestion.skipped;
@@ -1184,6 +1191,84 @@ app.post("/api/proposals/:id/approve", async (req, res) => {
   });
 });
 
+async function verifyEvolutionWhatsappNumber(rawPhone: string): Promise<{
+  configured: boolean;
+  exists: boolean;
+  verifiedNumber: string;
+  jid?: string;
+}> {
+  const evoUrl = (process.env.EVOLUTION_API_URL || "").replace(/\/$/, "");
+  const evoKey = process.env.EVOLUTION_API_KEY || "";
+  const evoInstance = process.env.EVOLUTION_INSTANCE || "principal";
+  const cleanDigits = rawPhone.replace(/\D/g, "");
+  const formatted = cleanDigits.startsWith("55") ? cleanDigits : `55${cleanDigits}`;
+
+  if (!evoUrl || !evoKey) {
+    return { configured: false, exists: false, verifiedNumber: formatted };
+  }
+
+  const res = await fetch(`${evoUrl}/chat/whatsappNumbers/${encodeURIComponent(evoInstance)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: evoKey },
+    body: JSON.stringify({ numbers: [formatted] }),
+    signal: AbortSignal.timeout(8000)
+  });
+
+  if (!res.ok) {
+    return { configured: true, exists: false, verifiedNumber: formatted };
+  }
+
+  const data = (await res.json()) as Array<{ exists?: boolean; jid?: string; number?: string }>;
+  const first = Array.isArray(data) ? data[0] : undefined;
+  const jidDigits = first?.jid ? first.jid.split("@")[0]?.replace(/\D/g, "") : "";
+  return {
+    configured: true,
+    exists: Boolean(first?.exists),
+    verifiedNumber: jidDigits || first?.number || formatted,
+    jid: first?.jid
+  };
+}
+
+app.post("/api/leads/:id/verify-whatsapp", async (req, res) => {
+  const store = await readStore();
+  const lead = store.leads.find((item) => item.id === req.params.id);
+  if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
+
+  const rawDigits = (lead.phone || lead.whatsappUrl || "").replace(/\D/g, "");
+  if (rawDigits.length < 10) {
+    return res.status(400).json({ message: "Lead sem telefone válido para verificar no WhatsApp." });
+  }
+
+  const check = await verifyEvolutionWhatsappNumber(rawDigits);
+  if (!check.configured) {
+    return res.status(503).json({
+      message: "Evolution API não configurada no servidor (defina EVOLUTION_API_URL e EVOLUTION_API_KEY)."
+    });
+  }
+
+  lead.hasWhatsapp = check.exists;
+  if (check.exists) {
+    lead.whatsappUrl = `https://wa.me/${check.verifiedNumber}`;
+  } else {
+    lead.interactions.unshift({
+      id: crypto.randomUUID(),
+      type: "note",
+      content: "[Segurança] Número do Google Maps verificado na Evolution API e NÃO possui WhatsApp ativo.",
+      createdAt: new Date().toISOString()
+    });
+  }
+  lead.updatedAt = new Date().toISOString();
+  await writeStore(store);
+
+  return res.json({
+    success: true,
+    exists: check.exists,
+    verifiedNumber: check.verifiedNumber,
+    jid: check.jid,
+    lead
+  });
+});
+
 app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
   const schema = z.object({
     message: z.string().min(1),
@@ -1193,6 +1278,15 @@ app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
   const store = await readStore();
   const lead = store.leads.find((item) => item.id === req.params.id);
   if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
+
+  const hasOptOut = lead.interactions?.some((i) =>
+    /não tenho interesse|nao tenho interesse|parar|remover|opt-out/i.test(i.content)
+  );
+  if (hasOptOut) {
+    return res.status(409).json({
+      message: "Envio bloqueado por segurança: este lead solicitou opt-out no histórico."
+    });
+  }
 
   const evoUrl = (process.env.EVOLUTION_API_URL || "").replace(/\/$/, "");
   const evoKey = process.env.EVOLUTION_API_KEY || "";
@@ -1207,7 +1301,23 @@ app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
   if (rawDigits.length < 10) {
     return res.status(400).json({ message: "Este lead não possui telefone/WhatsApp válido para envio." });
   }
-  const recipientNumber = rawDigits.startsWith("55") ? rawDigits : `55${rawDigits}`;
+
+  // Verificação real do número no WhatsApp antes do disparo (resolve 9º dígito e evita número inexistente)
+  const check = await verifyEvolutionWhatsappNumber(rawDigits);
+  if (!check.exists) {
+    lead.hasWhatsapp = false;
+    lead.interactions.unshift({
+      id: crypto.randomUUID(),
+      type: "note",
+      content: "[Segurança] Envio cancelado: número do Google Maps não possui WhatsApp ativo.",
+      createdAt: new Date().toISOString()
+    });
+    lead.updatedAt = new Date().toISOString();
+    await writeStore(store);
+    return res.status(422).json({
+      message: "Número do Google Maps verificado e NÃO possui WhatsApp ativo. Envio cancelado por segurança."
+    });
+  }
 
   const evoRes = await fetch(`${evoUrl}/message/sendText/${encodeURIComponent(evoInstance)}`, {
     method: "POST",
@@ -1215,7 +1325,7 @@ app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
       "Content-Type": "application/json",
       apikey: evoKey
     },
-    body: JSON.stringify({ number: recipientNumber, text: message }),
+    body: JSON.stringify({ number: check.verifiedNumber, text: message }),
     signal: AbortSignal.timeout(10000)
   });
 
@@ -1229,19 +1339,21 @@ app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
   if (lead.stage === "new" || lead.stage === "analyzed") {
     lead.stage = "contacted";
   }
+  lead.hasWhatsapp = true;
+  lead.whatsappUrl = `https://wa.me/${check.verifiedNumber}`;
   if (approachType) {
     lead.lastApproachType = approachType;
   }
   lead.interactions.unshift({
     id: crypto.randomUUID(),
     type: "whatsapp",
-    content: `[Evolution API${approachType ? ` · ${approachType}` : ""}] Mensagem enviada: ${message}`,
+    content: `[Evolution API${approachType ? ` · ${approachType}` : ""}] Mensagem enviada para ${check.verifiedNumber}: ${message}`,
     createdAt: new Date().toISOString()
   });
   lead.updatedAt = new Date().toISOString();
   await writeStore(store);
 
-  res.json({ success: true, lead });
+  res.json({ success: true, verifiedNumber: check.verifiedNumber, lead });
 });
 
 app.post("/api/leads/:id/interactions", async (req, res) => {

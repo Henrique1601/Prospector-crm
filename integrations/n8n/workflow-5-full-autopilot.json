@@ -84,14 +84,14 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1080,
-        400
+        1060,
+        420
       ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/whatsappNumbers/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -107,7 +107,70 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"number\": \"{{ $json.recipientNumber }}\",\n  \"text\": {{ JSON.stringify($json.messageText) }}\n}",
+        "jsonBody": "={{ JSON.stringify({ numbers: [$('Loop de 1 em 1').item.json.recipientNumber] }) }}",
+        "options": {}
+      },
+      "id": "node-verify-wa-number",
+      "name": "Verificar WhatsApp Real (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1260,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-wa-exists",
+              "leftValue": "={{ Array.isArray($json) ? Boolean($json[0]?.exists) : Boolean($json.exists) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-wa-exists",
+      "name": "Numero Tem WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: (Array.isArray($json) ? $json[0]?.jid : $json.jid) || $('Loop de 1 em 1').item.json.recipientNumber, text: $('Loop de 1 em 1').item.json.messageText }) }}",
         "options": {}
       },
       "id": "node-send-wa-autopilot",
@@ -115,8 +178,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1300,
-        400
+        1680,
+        360
       ]
     },
     {
@@ -142,8 +205,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1520,
-        400
+        1900,
+        360
       ]
     },
     {
@@ -169,13 +232,40 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1740,
-        400
+        2120,
+        360
       ]
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all().map(i => i.json);\nconst first = items[0] || {};\nconst sentNames = items.map(i => `• ${i.leadName} (${i.city})`).join('\\n');\nconst reportText = `🤖 *Relatório do Piloto Automático — Prospector CRM*\\n\\n📍 *Alvo da rodada:* ${first.niche || 'Geral'} em ${first.runCity || 'Baixada Santista'}\\n🔎 *Descobertas:* ${first.discovered || 0} empresas (${first.created || 0} novas)\\n🧠 *Analisadas pela IA:* ${first.analyzed || 0}\\n📨 *Mensagens enviadas:* ${items.length}\\n\\n${sentNames ? `*Empresas abordadas:*\\n${sentNames}\\n\\n` : ''}✅ Tudo documentado no seu painel do CRM!`;\n\nreturn [{\n  json: {\n    niche: first.niche || 'Geral',\n    city: first.runCity || 'Baixada Santista',\n    discovered: first.discovered || 0,\n    created: first.created || 0,\n    analyzed: first.analyzed || 0,\n    sent: items.length,\n    summary: `Piloto Automático concluído: ${items.length} mensagens enviadas via Evolution API.`,\n    details: items.map(i => `Enviado WhatsApp para ${i.leadName} (${i.city})`),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('Loop de 1 em 1').item.json.leadId }}/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'note', content: '[Segurança n8n] Envio cancelado: número ' + $('Loop de 1 em 1').item.json.recipientNumber + ' não possui WhatsApp ativo na Evolution API.' }) }}",
+        "options": {}
+      },
+      "id": "node-log-invalid-wa",
+      "name": "Registrar Numero Sem WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst first = items[0] || {};\nconst sentNames = items.map(i => `• ${i.leadName} (${i.city})`).join('\\n');\nconst reportText = `🤖 *Relatório do Piloto Automático — Prospector CRM*\\n\\n📍 *Alvo da rodada:* ${first.niche || 'Geral'} em ${first.runCity || 'Baixada Santista'}\\n🔎 *Descobertas:* ${first.discovered || 0} empresas (${first.created || 0} novas)\\n🧠 *Analisadas pela IA:* ${first.analyzed || 0}\\n📨 *Processadas na fila segura:* ${items.length}\\n\\n${sentNames ? `*Empresas:*\\n${sentNames}\\n\\n` : ''}✅ Tudo verificado via Evolution API e documentado no CRM!`;\n\nreturn [{\n  json: {\n    niche: first.niche || 'Geral',\n    city: first.runCity || 'Baixada Santista',\n    discovered: first.discovered || 0,\n    created: first.created || 0,\n    analyzed: first.analyzed || 0,\n    sent: items.length,\n    summary: `Piloto Automático concluído (${items.length} leads processados com verificação real de WhatsApp).`,\n    details: items.map(i => `${i.leadName} (${i.city})`),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
       },
       "id": "node-build-report",
       "name": "4. Gerar Relatorio Executivo",
@@ -183,7 +273,7 @@
       "typeVersion": 2,
       "position": [
         1120,
-        180
+        160
       ]
     },
     {
@@ -201,7 +291,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"source\": \"n8n-outreach\",\n  \"status\": \"success\",\n  \"niche\": {{ JSON.stringify($json.niche) }},\n  \"city\": {{ JSON.stringify($json.city) }},\n  \"discovered\": {{ $json.discovered }},\n  \"created\": {{ $json.created }},\n  \"analyzed\": {{ $json.analyzed }},\n  \"sent\": {{ $json.sent }},\n  \"summary\": {{ JSON.stringify($json.summary) }},\n  \"details\": {{ JSON.stringify($json.details) }}\n}",
+        "jsonBody": "={{ JSON.stringify({ source: 'n8n-outreach', status: 'success', niche: $json.niche, city: $json.city, discovered: $json.discovered, created: $json.created, analyzed: $json.analyzed, sent: $json.sent, summary: $json.summary, details: $json.details }) }}",
         "options": {}
       },
       "id": "node-post-log",
@@ -210,13 +300,13 @@
       "typeVersion": 4.2,
       "position": [
         1360,
-        180
+        160
       ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -232,7 +322,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"number\": \"{{ $('4. Gerar Relatorio Executivo').item.json.henriqueNumber }}\",\n  \"text\": {{ JSON.stringify($('4. Gerar Relatorio Executivo').item.json.reportText) }}\n}",
+        "jsonBody": "={{ JSON.stringify({ number: $('4. Gerar Relatorio Executivo').item.json.henriqueNumber, text: $('4. Gerar Relatorio Executivo').item.json.reportText }) }}",
         "options": {}
       },
       "id": "node-notify-henrique",
@@ -241,7 +331,7 @@
       "typeVersion": 4.2,
       "position": [
         1600,
-        180
+        160
       ]
     }
   ],
@@ -301,7 +391,36 @@
       "main": [
         [
           {
+            "node": "Verificar WhatsApp Real (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar WhatsApp Real (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Numero Tem WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Numero Tem WhatsApp?": {
+      "main": [
+        [
+          {
             "node": "3. Enviar WhatsApp (Evolution API)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Numero Sem WhatsApp",
             "type": "main",
             "index": 0
           }
@@ -341,6 +460,17 @@
         ]
       ]
     },
+    "Registrar Numero Sem WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Loop de 1 em 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "4. Gerar Relatorio Executivo": {
       "main": [
         [
@@ -368,7 +498,7 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "prospector-wf-05-v1",
+  "versionId": "prospector-wf-05-v2",
   "meta": {
     "templateCredsSetupCompleted": false
   }

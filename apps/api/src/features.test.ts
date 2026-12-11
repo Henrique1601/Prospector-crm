@@ -78,4 +78,24 @@ describe("Novas funcionalidades de segurança, proposta e disparo", () => {
     expect(Array.isArray(logsRes.body)).toBe(true);
     expect(logsRes.body.length).toBeGreaterThan(0);
   });
+
+  it("retorna 503 em /api/leads/:id/verify-whatsapp quando Evolution API não está configurada e bloqueia opt-out em send-whatsapp", async () => {
+    const leadsRes = await request(app).get("/api/leads");
+    const firstId = leadsRes.body[0]?.id;
+    expect(firstId).toBeTruthy();
+
+    const verifyRes = await request(app).post(`/api/leads/${firstId}/verify-whatsapp`);
+    expect([400, 503]).toContain(verifyRes.status);
+
+    await request(app)
+      .post(`/api/leads/${firstId}/interactions`)
+      .send({ type: "reply", content: "Não tenho interesse, favor parar." });
+
+    const blockedRes = await request(app)
+      .post(`/api/leads/${firstId}/send-whatsapp`)
+      .send({ message: "Oi de novo" });
+
+    expect(blockedRes.status).toBe(409);
+    expect(blockedRes.body.message).toMatch(/opt-out/i);
+  });
 });
