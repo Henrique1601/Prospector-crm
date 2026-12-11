@@ -49,7 +49,33 @@ services:
     volumes:
       - evolution_redis:/data
 
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: prospector-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - GENERIC_TIMEZONE=America/Sao_Paulo
+      - TZ=America/Sao_Paulo
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - PROSPECTOR_API_URL=https://api-prospector-delta.vercel.app
+      - PROSPECTOR_WEB_URL=https://prospector-crm-pessoal.vercel.app
+      - HENRIQUE_WHATSAPP_NUMBER=5513991383222
+      - DAILY_OUTREACH_LIMIT=10
+      - EVOLUTION_API_URL=http://evolution-api:8080
+      - EVOLUTION_API_KEY=${EVOLUTION_API_KEY:-prospector_evo_local_2026}
+      - EVOLUTION_INSTANCE=Principal
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - evolution-api
+
 volumes:
   evolution_instances:
   evolution_postgres:
   evolution_redis:
+  n8n_data:
