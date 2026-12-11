@@ -2,7 +2,7 @@
 type: integration
 project: Prospector CRM
 status: active
-updated: 2026-10-14
+updated: 2026-12-11
 tags:
   - n8n
   - automacao
@@ -60,6 +60,38 @@ Nenhum robô no n8n dispara mensagens frias de venda ou propostas sem que Henriq
      - Calcular o **Score de Conversão (0-100)**.
      - Gerar as 3 variações de roteiro de abordagem.
   5. Notifica Henrique no WhatsApp com o total de novos leads prontos para abordagem.
+
+### 4. Disparo Automático Seguro (10:00)
+- **Arquivo:** `integrations/n8n/workflow-4-auto-outreach.json`
+- **Funcionamento:** Busca leads em `analyzed` com WhatsApp validado e dispara com jitter anti-ban (`60s–115s`).
+
+### 5. Piloto Automático Completo (09:00)
+- **Arquivo:** `integrations/n8n/workflow-5-full-autopilot.json`
+- **Funcionamento:** Aciona `/api/automation/autopilot`, monta fila deduplicada por últimos 8 dígitos, valida cada número na Evolution API (`/chat/whatsappNumbers`) antes de enviar e gera relatório executivo. Se o número falhar na validação, aciona o Sub-workflow `07`.
+
+### 6. Radar de Respostas — Sim vs Não (11:30 e 17:30)
+- **Arquivo:** `integrations/n8n/workflow-6-reply-checker.json`
+- **Funcionamento:** Varre leads em `contacted` na Evolution API (`/chat/findMessages`), ordena `clientReplies` por `messageTimestamp` decrescente, move quem respondeu para `replied` e envia resumo consolidado.
+
+### 7. Pesquisa Profunda WhatsApp — Google + Apify (Sub-workflow)
+- **Arquivo:** `integrations/n8n/workflow-7-deep-whatsapp-enrichment.json` (`N8N_DEEP_ENRICH_WORKFLOW_ID`)
+- **Funcionamento (3 camadas + Early Return):**
+  1. **Google Maps (`compass~crawler-google-places`):** busca telefones alternativos e `website`.
+  2. **Site Oficial:** extrai links `wa.me/`, celulares e `@instagram`. Se já validar um WhatsApp na Evolution API, retorna imediatamente sem gastar créditos no Instagram.
+  3. **Instagram (`apify~google-search-scraper` + `apify~instagram-profile-scraper` + Linktree/agregadores):** descobre o perfil, lê bio/links e revalida candidatos na Evolution API.
+  4. Salva descobertas (`phone`, `website`, `instagram`) via `PATCH /api/leads/:id`.
+
+### 8. Piloto Automático Direto — Sem Trava de Número
+- **Arquivo:** `integrations/n8n/workflow-8-autopilot-direct-send.json`
+- **Funcionamento:** Variante do `05` (inativa por padrão para evitar conflito de cron) que envia sem a verificação prévia de número na Evolution API, com `retryOnFail` (3x) na API e `continueRegularOutput` no envio para registrar eventuais falhas sem parar o loop.
+
+---
+
+## 🛡️ Padrões de Confiabilidade & Correções Aplicadas
+- **Busca de Telefone Tolerante ao 9º Dígito (`GET /api/leads?phone=...`):** compara também pelos últimos 8 dígitos (`endsWith(last8Param)`) para casar números com/sem DDI `55` e com/sem o 9º dígito.
+- **Webhook Evolution v2 (`workflow-2`):** suporte a payload em array, extração de número real em `@lid` via `remoteJidAlt` / `sender` e registro de áudios/mídias sem legenda (`[Áudio recebido no WhatsApp]`) para não perder nenhuma resposta.
+- **Prevenção de Paradas Silenciosas:** `alwaysOutputData: true` nos nós HTTP do Sub-workflow `07` e guarda de `leadName` vazio.
+- **Docker Compose (`integrations/n8n/docker-compose.evolution.yml`):** expõe `APIFY_API_TOKEN` e `N8N_DEEP_ENRICH_WORKFLOW_ID` para o container `prospector-n8n`.
 
 ---
 
