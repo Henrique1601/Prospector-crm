@@ -61,6 +61,7 @@ flowchart LR
 | [`workflow-3-apify-gmaps-prospector.json`](workflow-3-apify-gmaps-prospector.json) | **Scraper Google Maps (Apify)** | Cron Semanal / Manual | Raspa nichos da Baixada Santista e envia em lote para o Webhook do CRM, onde a Gemini AI analisa cada empresa. |
 | [`workflow-4-auto-outreach.json`](workflow-4-auto-outreach.json) | **Disparo Automático Seguro (Outreach)** | Cron Seg-Sex 10:00 / Manual | Puxa leads `analyzed` com WhatsApp, aplica fila anti-ban (60-115s, máx. 10/dia), envia via Evolution API, move para `contacted` e registra no histórico. |
 | [`workflow-5-full-autopilot.json`](workflow-5-full-autopilot.json) | **Piloto Automático Completo** | Cron Seg-Sex 09:00 / Manual | Busca novos clientes, analisa com IA (`POST /api/automation/autopilot`), dispara via Evolution API com jitter anti-ban, grava log no CRM e envia relatório no WhatsApp do Henrique. Veja [AUTOPILOT.md](AUTOPILOT.md). |
+| [`workflow-6-reply-checker.json`](workflow-6-reply-checker.json) | **Radar de Respostas (Sim vs. Não)** | Cron 11:30 e 17:30 Seg-Sex / Manual | Lê as conversas dos leads `contacted` na Evolution API, move quem respondeu para `replied`, lista quem ainda não respondeu e envia resumo no seu WhatsApp. |
 
 ---
 

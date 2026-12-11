@@ -50,7 +50,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const res = $input.first().json;\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\nconst maxPerRun = Number($env.DAILY_OUTREACH_LIMIT || 10);\n\nconst queue = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || !lead.hasWhatsapp) continue;\n  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (rawDigits.length < 10) continue;\n  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : `55${rawDigits}`;\n\n  const messageText = (lead.suggestedMessages?.curiosity || lead.suggestedMessage || '').trim() ||\n    `Olá, equipe da ${lead.name}! Vi o perfil de vocês em ${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar sem compromisso?`;\n\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      recipientNumber,\n      messageText,\n      delaySeconds: 60 + Math.floor(Math.random() * 55),\n      runSummary: runLog.summary || '',\n      niche: runLog.niche || 'Geral',\n      runCity: runLog.city || 'Baixada Santista',\n      discovered: runLog.discovered || 0,\n      created: runLog.created || 0,\n      analyzed: runLog.analyzed || 0\n    }\n  });\n\n  if (queue.length >= maxPerRun) break;\n}\n\nreturn queue;"
+        "jsCode": "const res = $input.first().json;\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\nconst maxPerRun = Number($env.DAILY_OUTREACH_LIMIT || 10);\n\nconst queue = [];\nconst seenPhones = new Set();\nfor (const lead of leads) {\n  if (!lead || !lead.id || !lead.hasWhatsapp) continue;\n  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (rawDigits.length < 10) continue;\n  const last8 = rawDigits.slice(-8);\n  if (seenPhones.has(last8)) continue;\n  seenPhones.add(last8);\n  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : `55${rawDigits}`;\n\n  const messageText = (lead.suggestedMessages?.curiosity || lead.suggestedMessage || '').trim() ||\n    `Olá, equipe da ${lead.name}! Vi o perfil de vocês em ${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar sem compromisso?`;\n\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      recipientNumber,\n      messageText,\n      delaySeconds: 60 + Math.floor(Math.random() * 55),\n      runSummary: runLog.summary || '',\n      niche: runLog.niche || 'Geral',\n      runCity: runLog.city || 'Baixada Santista',\n      discovered: runLog.discovered || 0,\n      created: runLog.created || 0,\n      analyzed: runLog.analyzed || 0\n    }\n  });\n\n  if (queue.length >= maxPerRun) break;\n}\n\nreturn queue;"
       },
       "id": "node-prepare-queue",
       "name": "2. Montar Fila Segura Anti-Ban",
@@ -177,6 +177,7 @@
       "name": "3. Enviar WhatsApp (Evolution API)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": false,
       "position": [
         1680,
         360

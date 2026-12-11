@@ -1,0 +1,421 @@
+{
+  "name": "Prospector CRM - 06 - Radar de Respostas (Sim vs Nao)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 11,17 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "node-reply-cron",
+      "name": "Varredura 2x ao Dia (11:30 e 17:30)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "stage",
+              "value": "contacted"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-get-contacted",
+      "name": "1. Buscar Leads Contatados no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.all().map(i => i.json);\nconst leads = Array.isArray(raw[0]) ? raw[0] : raw;\n\nconst out = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || lead.stage !== 'contacted') continue;\n  const digits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (digits.length < 10) continue;\n  const formatted = digits.startsWith('55') ? digits : `55${digits}`;\n  const remoteJid = `${formatted}@s.whatsapp.net`;\n  const daysSinceUpdate = Math.max(0, Math.floor((Date.now() - Date.parse(lead.updatedAt || lead.createdAt || new Date().toISOString())) / 86400000));\n  out.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      remoteJid,\n      daysSinceUpdate\n    }\n  });\n}\nreturn out;"
+      },
+      "id": "node-prep-check",
+      "name": "2. Preparar JIDs para Leitura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "node-loop-check",
+      "name": "Loop de Leitura",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        840,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/findMessages/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ where: { key: { remoteJid: $json.remoteJid } }, page: 1, offset: 15 }) }}",
+        "options": {}
+      },
+      "id": "node-find-messages",
+      "name": "3. Ler Mensagens na Evolution API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1060,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst ctx = $('Loop de Leitura').item.json;\nconst records = Array.isArray(resp?.messages?.records) ? resp.messages.records : (Array.isArray(resp) ? resp : []);\n\nconst clientReplies = records.filter(m => m?.key?.fromMe === false);\nconst latest = clientReplies[0];\nconst replyText = latest?.message?.conversation || latest?.message?.extendedTextMessage?.text || (latest ? '[Mídia/Áudio recebido]' : '');\n\nreturn [{\n  json: {\n    leadId: ctx.leadId,\n    leadName: ctx.leadName,\n    city: ctx.city,\n    daysSinceUpdate: ctx.daysSinceUpdate,\n    replied: clientReplies.length > 0,\n    replyText\n  }\n}];"
+      },
+      "id": "node-classify-reply",
+      "name": "4. Classificar (Sim vs Nao)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-replied",
+              "leftValue": "={{ Boolean($json.replied) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-replied",
+      "name": "Respondeu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $json.leadId }}/stage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"stage\": \"replied\"\n}",
+        "options": {}
+      },
+      "id": "node-move-replied",
+      "name": "Mover para Respondeu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1700,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $('4. Classificar (Sim vs Nao)').item.json.leadId }}/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: 'reply', content: '[Radar de Respostas] Cliente respondeu no WhatsApp: \"' + $('4. Classificar (Sim vs Nao)').item.json.replyText + '\"' }) }}",
+        "options": {}
+      },
+      "id": "node-save-reply",
+      "name": "Salvar Resposta no Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst yesList = [];\nconst noList = [];\n\nfor (const item of items) {\n  if (item.replied === true) {\n    yesList.push(`• *${item.leadName}* (${item.city}): \"${String(item.replyText || '').slice(0, 80)}\"`);\n  } else if (item.leadName) {\n    noList.push(`• *${item.leadName}* (${item.city}) — sem resposta há ${item.daysSinceUpdate ?? 0}d`);\n  }\n}\n\nlet reportText = `📊 *Radar de Respostas (Sim vs Não) — Prospector CRM*\\n\\n`;\nreportText += `✅ *Responderam (SIM): ${yesList.length}*\\n`;\nreportText += yesList.length ? yesList.join('\\n') + '\\n\\n' : 'Nenhuma nova resposta nesta varredura.\\n\\n';\nreportText += `⏳ *Aguardando Resposta (NÃO): ${noList.length}*\\n`;\nreportText += noList.length ? noList.slice(0, 10).join('\\n') + '\\n\\n' : 'Todos os contatos respondidos!\\n\\n';\nreportText += `👉 Acesse o CRM: ${$env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app'}`;\n\nreturn [{\n  json: {\n    yesCount: yesList.length,\n    noCount: noList.length,\n    summary: `Radar de Respostas: ${yesList.length} responderam (SIM), ${noList.length} aguardando (NÃO).`,\n    details: [...yesList, ...noList].slice(0, 10),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
+      },
+      "id": "node-summary-replies",
+      "name": "5. Consolidar Sim vs Nao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/automation/logs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source: 'n8n-outreach', status: 'success', niche: 'Radar de Respostas', city: 'Baixada Santista', discovered: 0, created: 0, analyzed: 0, sent: $json.yesCount, summary: $json.summary, details: $json.details }) }}",
+        "options": {}
+      },
+      "id": "node-log-replies",
+      "name": "Documentar Radar no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('5. Consolidar Sim vs Nao').item.json.henriqueNumber, text: $('5. Consolidar Sim vs Nao').item.json.reportText }) }}",
+        "options": {}
+      },
+      "id": "node-notify-replies",
+      "name": "6. Enviar Resumo no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Varredura 2x ao Dia (11:30 e 17:30)": {
+      "main": [
+        [
+          {
+            "node": "1. Buscar Leads Contatados no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Buscar Leads Contatados no CRM": {
+      "main": [
+        [
+          {
+            "node": "2. Preparar JIDs para Leitura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Preparar JIDs para Leitura": {
+      "main": [
+        [
+          {
+            "node": "Loop de Leitura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop de Leitura": {
+      "main": [
+        [
+          {
+            "node": "5. Consolidar Sim vs Nao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "3. Ler Mensagens na Evolution API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Ler Mensagens na Evolution API": {
+      "main": [
+        [
+          {
+            "node": "4. Classificar (Sim vs Nao)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Classificar (Sim vs Nao)": {
+      "main": [
+        [
+          {
+            "node": "Respondeu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respondeu?": {
+      "main": [
+        [
+          {
+            "node": "Mover para Respondeu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop de Leitura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mover para Respondeu": {
+      "main": [
+        [
+          {
+            "node": "Salvar Resposta no Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar Resposta no Lead": {
+      "main": [
+        [
+          {
+            "node": "Loop de Leitura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Consolidar Sim vs Nao": {
+      "main": [
+        [
+          {
+            "node": "Documentar Radar no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documentar Radar no CRM": {
+      "main": [
+        [
+          {
+            "node": "6. Enviar Resumo no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "prospector-wf-06-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

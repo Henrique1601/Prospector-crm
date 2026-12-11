@@ -271,6 +271,16 @@ app.post("/api/automation/autopilot", async (req, res) => {
     details.push(`Analisado: ${lead.name} (${lead.city}) · Score ${lead.score}/100`);
   }
 
+  const contactedPhones = new Set<string>();
+  for (const l of store.leads) {
+    const wasContacted = !["new", "analyzed"].includes(l.stage) || l.interactions?.some((i) => i.type === "whatsapp");
+    if (wasContacted) {
+      const d = (l.phone || l.whatsappUrl || "").replace(/\D/g, "").slice(-8);
+      if (d.length >= 8) contactedPhones.add(d);
+    }
+  }
+
+  const seenQueuePhones = new Set<string>();
   const readyToSendLeads = store.leads
     .filter((l) => {
       if (l.stage !== "analyzed" || !l.hasWhatsapp || !(l.phone || l.whatsappUrl)) return false;
@@ -278,6 +288,9 @@ app.post("/api/automation/autopilot", async (req, res) => {
         /não tenho interesse|nao tenho interesse|parar|remover|opt-out/i.test(i.content)
       );
       const alreadyMessaged = l.interactions?.some((i) => i.type === "whatsapp");
+      const last8 = (l.phone || l.whatsappUrl || "").replace(/\D/g, "").slice(-8);
+      if (!last8 || contactedPhones.has(last8) || seenQueuePhones.has(last8)) return false;
+      seenQueuePhones.add(last8);
       return !hasOptOut && !alreadyMessaged;
     })
     .slice(0, 15);
@@ -1285,6 +1298,15 @@ app.post("/api/leads/:id/send-whatsapp", async (req, res) => {
   if (hasOptOut) {
     return res.status(409).json({
       message: "Envio bloqueado por segurança: este lead solicitou opt-out no histórico."
+    });
+  }
+
+  const recentWhatsapp = lead.interactions?.some(
+    (i) => i.type === "whatsapp" && Date.now() - Date.parse(i.createdAt) < 24 * 60 * 60 * 1000
+  );
+  if (recentWhatsapp) {
+    return res.status(409).json({
+      message: "Envio bloqueado por segurança: este lead já recebeu uma mensagem nas últimas 24 horas."
     });
   }
 
