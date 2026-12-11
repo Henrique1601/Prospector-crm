@@ -335,9 +335,16 @@ app.get("/api/leads", async (req, res) => {
     if (phoneParam) {
       const cleanLeadPhone = (lead.phone || "").replace(/\D/g, "");
       const cleanWaUrl = (lead.whatsappUrl || "").replace(/\D/g, "");
+      const last8Param = phoneParam.length >= 8 ? phoneParam.slice(-8) : "";
       const matchesPhone =
-        (cleanLeadPhone && (cleanLeadPhone.includes(phoneParam) || phoneParam.includes(cleanLeadPhone))) ||
-        (cleanWaUrl && (cleanWaUrl.includes(phoneParam) || phoneParam.includes(cleanWaUrl)));
+        (cleanLeadPhone &&
+          (cleanLeadPhone.includes(phoneParam) ||
+            phoneParam.includes(cleanLeadPhone) ||
+            (last8Param && cleanLeadPhone.endsWith(last8Param)))) ||
+        (cleanWaUrl &&
+          (cleanWaUrl.includes(phoneParam) ||
+            phoneParam.includes(cleanWaUrl) ||
+            (last8Param && cleanWaUrl.endsWith(last8Param))));
       if (matchesPhone) return true;
     }
 

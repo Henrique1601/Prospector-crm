@@ -69,6 +69,8 @@ services:
       - EVOLUTION_API_URL=http://evolution-api:8080
       - EVOLUTION_API_KEY=${EVOLUTION_API_KEY:-prospector_evo_local_2026}
       - EVOLUTION_INSTANCE=Principal
+      - APIFY_API_TOKEN=${APIFY_API_TOKEN:-}
+      - N8N_DEEP_ENRICH_WORKFLOW_ID=${N8N_DEEP_ENRICH_WORKFLOW_ID:-}
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:

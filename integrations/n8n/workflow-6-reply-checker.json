@@ -104,7 +104,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const resp = $input.first().json;\nconst ctx = $('Loop de Leitura').item.json;\nconst records = Array.isArray(resp?.messages?.records) ? resp.messages.records : (Array.isArray(resp) ? resp : []);\n\nconst clientReplies = records.filter(m => m?.key?.fromMe === false);\nconst latest = clientReplies[0];\nconst replyText = latest?.message?.conversation || latest?.message?.extendedTextMessage?.text || (latest ? '[Mídia/Áudio recebido]' : '');\n\nreturn [{\n  json: {\n    leadId: ctx.leadId,\n    leadName: ctx.leadName,\n    city: ctx.city,\n    daysSinceUpdate: ctx.daysSinceUpdate,\n    replied: clientReplies.length > 0,\n    replyText\n  }\n}];"
+        "jsCode": "const resp = $input.first().json;\nconst ctx = $('Loop de Leitura').item.json;\nconst records = Array.isArray(resp?.messages?.records) ? resp.messages.records : (Array.isArray(resp) ? resp : []);\n\nconst clientReplies = records\n  .filter(m => m?.key?.fromMe === false)\n  .sort((a, b) => Number(b?.messageTimestamp || 0) - Number(a?.messageTimestamp || 0));\nconst latest = clientReplies[0];\nconst replyText = latest?.message?.conversation || latest?.message?.extendedTextMessage?.text || latest?.message?.imageMessage?.caption || (latest ? '[Mídia/Áudio recebido]' : '');\n\nreturn [{\n  json: {\n    leadId: ctx.leadId,\n    leadName: ctx.leadName,\n    city: ctx.city,\n    daysSinceUpdate: ctx.daysSinceUpdate,\n    replied: clientReplies.length > 0,\n    replyText\n  }\n}];"
       },
       "id": "node-classify-reply",
       "name": "4. Classificar (Sim vs Nao)",

@@ -1,0 +1,1075 @@
+{
+  "name": "Prospector CRM - 07 - Pesquisa Profunda WhatsApp (Google + Apify)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-subwf-trigger",
+      "name": "Quando Chamado por Outro Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        140,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json || {};\nconst originalDigits = String(input.recipientNumber || input.phone || '').replace(/\\D/g, '');\nconst cleanInsta = (val) => {\n  if (!val) return '';\n  const s = String(val).trim().replace(/^@/, '');\n  const m = s.match(/instagram\\.com\\/([a-zA-Z0-9_.]+)/i);\n  const handle = m ? m[1] : s.split(/[\\/?#\\s]/)[0];\n  if (!handle || ['p', 'reel', 'reels', 'explore', 'stories', 'tv'].includes(handle.toLowerCase())) return '';\n  return handle;\n};\n\nconst leadName = String(input.leadName || input.name || input.empresa || '').trim();\nif (!leadName) {\n  return [{\n    json: {\n      leadId: input.leadId || '',\n      found: false,\n      jid: '',\n      foundNumber: '',\n      discoverySource: '',\n      website: '',\n      instagram: '',\n      checkedSources: [],\n      hasCrmPatch: false,\n      crmPatch: {},\n      summary: '[Pesquisa Profunda n8n] leadName vazio. Para testar o Workflow 07 sozinho, clique no nó Trigger e informe leadName e city (ou rode pelo Workflow 05).'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    leadId: input.leadId || '',\n    leadName,\n    city: String(input.city || input.cidade || 'Santos').trim(),\n    website: String(input.website || '').trim(),\n    instagram: cleanInsta(input.instagram),\n    originalNumber: originalDigits,\n    checkedSources: ['Evolution API (original)'],\n    candidateNumbers: []\n  }\n}];"
+      },
+      "id": "node-init-ctx",
+      "name": "Inicializar Contexto de Pesquisa",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-lead-name",
+              "leftValue": "={{ Boolean($json.leadName) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-lead-name",
+      "name": "Tem Nome da Empresa?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"searchStringsArray\": [\"{{ $json.leadName }} {{ $json.city }}\"],\n  \"maxCrawledPlacesPerSearch\": 2,\n  \"language\": \"pt\",\n  \"countryCode\": \"br\",\n  \"skipClosedPlaces\": true\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-apify-gmaps",
+      "name": "1. Buscar no Google Maps (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Inicializar Contexto de Pesquisa').first().json;\nconst rawItems = $input.all().map(i => i.json).filter(Boolean);\n\nconst normalizeBr = (raw) => {\n  if (!raw) return '';\n  let d = String(raw).replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst candidates = new Set(ctx.candidateNumbers || []);\nlet website = ctx.website || '';\nlet instagram = ctx.instagram || '';\nconst checkedSources = [...(ctx.checkedSources || []), 'Google Maps (Apify)'];\n\nfor (const place of rawItems) {\n  if (place.error || place.message) continue;\n  for (const p of [place.phoneUnformatted, place.phone, place.internationalPhoneNumber]) {\n    const n = normalizeBr(p);\n    if (n && n !== ctx.originalNumber) candidates.add(n);\n  }\n  if (!website && place.website) website = String(place.website).trim();\n  if (!instagram && Array.isArray(place.instagrams) && place.instagrams[0]) {\n    const m = String(place.instagrams[0]).match(/instagram\\.com\\/([a-zA-Z0-9_.]+)/i);\n    instagram = m ? m[1] : String(place.instagrams[0]).replace(/^@/, '');\n  }\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    website,\n    instagram,\n    checkedSources,\n    candidateNumbers: Array.from(candidates)\n  }\n}];"
+      },
+      "id": "node-parse-gmaps",
+      "name": "Extrair Telefones e Site do Maps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-website",
+              "leftValue": "={{ Boolean($json.website && $json.website.startsWith('http')) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-website",
+      "name": "Tem Website?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.website }}",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-fetch-website",
+      "name": "2. Ler Site Oficial",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1180,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Extrair Telefones e Site do Maps').first().json;\nconst item = $input.first()?.json || {};\nconst html = typeof item.data === 'string' ? item.data : (typeof item.body === 'string' ? item.body : JSON.stringify(item));\n\nconst normalizeBr = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst candidates = new Set(ctx.candidateNumbers || []);\nconst waMatches = html.matchAll(/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/send\\?phone=|whatsapp:\\/\\/send\\?phone=)(\\d{10,14})/gi);\nfor (const m of waMatches) {\n  const n = normalizeBr(m[1]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nconst brMobileMatches = html.matchAll(/(?:\\(?\\d{2}\\)?\\s?9\\d{4}[-\\s]?\\d{4})/g);\nfor (const m of brMobileMatches) {\n  const n = normalizeBr(m[0]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nlet instagram = ctx.instagram || '';\nif (!instagram) {\n  const igMatches = html.matchAll(/instagram\\.com\\/([a-zA-Z0-9_.]{2,30})/gi);\n  for (const m of igMatches) {\n    const h = m[1];\n    if (!['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts', 'share'].includes(h.toLowerCase())) {\n      instagram = h;\n      break;\n    }\n  }\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    instagram,\n    checkedSources: [...(ctx.checkedSources || []), 'Site Oficial'],\n    candidateNumbers: Array.from(candidates)\n  }\n}];"
+      },
+      "id": "node-parse-website",
+      "name": "Extrair WhatsApp e Insta do Site",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-early-candidates",
+              "leftValue": "={{ Array.isArray($json.candidateNumbers) && $json.candidateNumbers.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-early-candidates",
+      "name": "Achou Candidatos no Maps/Site?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/whatsappNumbers/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ numbers: $json.candidateNumbers }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-verify-early-wa",
+      "name": "Testar Candidatos Maps/Site (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1820,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Achou Candidatos no Maps/Site?').first().json;\nconst raw = $input.all().map(i => i.json);\nconst results = Array.isArray(raw[0]) ? raw[0] : raw;\nconst valid = results.find(r => r && r.exists === true && r.jid);\n\nif (valid) {\n  const foundNumber = String(valid.jid).split('@')[0].replace(/\\D/g, '');\n  return [{\n    json: {\n      ...ctx,\n      found: true,\n      jid: valid.jid,\n      foundNumber,\n      discoverySource: 'Google Maps / Site Oficial'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    found: false\n  }\n}];"
+      },
+      "id": "node-check-early-result",
+      "name": "Validar Retorno Maps/Site",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-early-found",
+              "leftValue": "={{ Boolean($json.found) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-early-found",
+      "name": "Resolveu Antes do Insta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-insta-handle",
+              "leftValue": "={{ Boolean($json.instagram) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-has-insta",
+      "name": "Ja Tem @Instagram?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"queries\": \"site:instagram.com \\\"{{ $json.leadName }}\\\" {{ $json.city }}\",\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 3,\n  \"countryCode\": \"br\",\n  \"languageCode\": \"pt-BR\"\n}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "node-apify-google-ig",
+      "name": "3a. Descobrir @Insta no Google (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2040,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Ja Tem @Instagram?').first().json;\nconst items = $input.all().map(i => i.json).filter(Boolean);\nlet instagram = ctx.instagram || '';\n\nfor (const item of items) {\n  const organic = Array.isArray(item.organicResults) ? item.organicResults : [item];\n  for (const res of organic) {\n    const url = String(res.url || res.link || '');\n    const m = url.match(/instagram\\.com\\/([a-zA-Z0-9_.]{2,30})/i);\n    if (m && !['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts'].includes(m[1].toLowerCase())) {\n      instagram = m[1];\n      break;\n    }\n  }\n  if (instagram) break;\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    instagram,\n    checkedSources: [...(ctx.checkedSources || []), 'Google Search (Insta)']\n  }\n}];"
+      },
+      "id": "node-extract-ig-handle",
+      "name": "Extrair @Handle do Google",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-ig-ready",
+              "leftValue": "={{ Boolean($json.instagram) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-ig-found",
+      "name": "Encontrou Perfil Insta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~instagram-profile-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ usernames: [$json.instagram] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-apify-ig-profile",
+      "name": "3b. Ler Perfil Instagram (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2660,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Encontrou Perfil Insta?').first().json;\nconst profiles = $input.all().map(i => i.json).filter(Boolean);\n\nconst normalizeBr = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst igCandidates = [];\nlet linkAggregatorUrl = '';\n\nfor (const p of profiles) {\n  if (p.error) continue;\n  const texts = [p.biography || '', p.externalUrl || '', p.businessPhoneNumber || ''];\n  if (Array.isArray(p.bioLinks)) {\n    for (const bl of p.bioLinks) {\n      if (bl?.url) texts.push(bl.url);\n    }\n  }\n  const combined = texts.join(' ');\n  for (const m of combined.matchAll(/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/send\\?phone=)(\\d{10,14})/gi)) {\n    const n = normalizeBr(m[1]);\n    if (n && n !== ctx.originalNumber) igCandidates.push(n);\n  }\n  for (const m of combined.matchAll(/(?:\\(?\\d{2}\\)?\\s?9\\d{4}[-\\s]?\\d{4})/g)) {\n    const n = normalizeBr(m[0]);\n    if (n && n !== ctx.originalNumber) igCandidates.push(n);\n  }\n  const nBiz = normalizeBr(p.businessPhoneNumber);\n  if (nBiz && nBiz !== ctx.originalNumber) igCandidates.push(nBiz);\n\n  const aggMatch = combined.match(/https?:\\/\\/(?:linktr\\.ee|beacons\\.ai|bio\\.site|campsite\\.bio|taplink\\.cc)\\/[^\\s\"']+/i);\n  if (aggMatch && !linkAggregatorUrl) linkAggregatorUrl = aggMatch[0];\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    checkedSources: [...(ctx.checkedSources || []), `Instagram (@${ctx.instagram})`],\n    igCandidates: Array.from(new Set(igCandidates)),\n    linkAggregatorUrl\n  }\n}];"
+      },
+      "id": "node-parse-ig-profile",
+      "name": "Extrair Contatos da Bio/Links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-need-linktree",
+              "leftValue": "={{ Boolean($json.linkAggregatorUrl && $json.igCandidates.length === 0) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-linktree",
+      "name": "Precisa Abrir Linktree/Bio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.linkAggregatorUrl }}",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-fetch-linktree",
+      "name": "3c. Ler Linktree/Agregador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3260,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Extrair Contatos da Bio/Links').first().json;\nconst item = $input.first()?.json || {};\nconst html = typeof item.data === 'string' ? item.data : (typeof item.body === 'string' ? item.body : JSON.stringify(item));\n\nconst normalizeBr = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst candidates = new Set(ctx.igCandidates || []);\nfor (const m of html.matchAll(/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/send\\?phone=)(\\d{10,14})/gi)) {\n  const n = normalizeBr(m[1]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\nfor (const m of html.matchAll(/(?:\\(?\\d{2}\\)?\\s?9\\d{4}[-\\s]?\\d{4})/g)) {\n  const n = normalizeBr(m[0]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    checkedSources: [...(ctx.checkedSources || []), 'Linktree/BioLink'],\n    igCandidates: Array.from(candidates)\n  }\n}];"
+      },
+      "id": "node-parse-linktree",
+      "name": "Extrair WhatsApp do Agregador",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3460,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-ig-candidates",
+              "leftValue": "={{ Array.isArray($json.igCandidates) && $json.igCandidates.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-ig-candidates",
+      "name": "Achou Candidatos no Insta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3660,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/whatsappNumbers/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ numbers: $json.igCandidates }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-verify-ig-wa",
+      "name": "Testar Candidatos Insta (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3880,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Achou Candidatos no Insta?').first().json;\nconst raw = $input.all().map(i => i.json);\nconst results = Array.isArray(raw[0]) ? raw[0] : raw;\nconst valid = results.find(r => r && r.exists === true && r.jid);\n\nif (valid) {\n  const foundNumber = String(valid.jid).split('@')[0].replace(/\\D/g, '');\n  return [{\n    json: {\n      ...ctx,\n      found: true,\n      jid: valid.jid,\n      foundNumber,\n      discoverySource: `Instagram (@${ctx.instagram})`\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    found: false\n  }\n}];"
+      },
+      "id": "node-check-ig-result",
+      "name": "Validar Retorno Instagram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst found = Boolean(data.found && data.jid);\nconst sources = Array.isArray(data.checkedSources) ? data.checkedSources.join(' -> ') : 'Maps -> Site -> Instagram';\nconst igTag = data.instagram ? `@${data.instagram}` : 'não encontrado';\n\nconst crmPatch = {};\nif (found && data.foundNumber) crmPatch.phone = data.foundNumber;\nif (data.website) crmPatch.website = data.website;\nif (data.instagram) crmPatch.instagram = `@${data.instagram}`;\n\nconst summary = found\n  ? `[Pesquisa Profunda n8n] Novo WhatsApp encontrado via ${data.discoverySource}: ${data.foundNumber} (fontes: ${sources}).`\n  : `[Segurança + Pesquisa Profunda n8n] Número original (${data.originalNumber}) sem WhatsApp. Checados: ${sources} | Insta: ${igTag} — nenhum WhatsApp ativo encontrado.`;\n\nreturn [{\n  json: {\n    leadId: data.leadId,\n    found,\n    jid: data.jid || '',\n    foundNumber: data.foundNumber || '',\n    discoverySource: data.discoverySource || '',\n    website: data.website || '',\n    instagram: data.instagram ? `@${data.instagram}` : '',\n    checkedSources: data.checkedSources || [],\n    crmPatch,\n    hasCrmPatch: Object.keys(crmPatch).length > 0,\n    summary\n  }\n}];"
+      },
+      "id": "node-build-final-output",
+      "name": "Consolidar Resultado Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-should-patch-crm",
+              "leftValue": "={{ Boolean($json.leadId && $json.hasCrmPatch) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-patch-crm",
+      "name": "Atualizar Dados no CRM?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4500,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $json.leadId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.crmPatch) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "node-patch-crm",
+      "name": "Salvar Descobertas no Lead (CRM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        4720,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const finalData = $input.first().json.summary ? $input.first().json : $('Consolidar Resultado Final').first().json;\nreturn [{ json: finalData }];"
+      },
+      "id": "node-return-subwf",
+      "name": "Retornar para Workflow Principal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4940,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Quando Chamado por Outro Workflow": {
+      "main": [
+        [
+          {
+            "node": "Inicializar Contexto de Pesquisa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inicializar Contexto de Pesquisa": {
+      "main": [
+        [
+          {
+            "node": "Tem Nome da Empresa?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Nome da Empresa?": {
+      "main": [
+        [
+          {
+            "node": "1. Buscar no Google Maps (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retornar para Workflow Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Buscar no Google Maps (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Extrair Telefones e Site do Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Telefones e Site do Maps": {
+      "main": [
+        [
+          {
+            "node": "Tem Website?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Website?": {
+      "main": [
+        [
+          {
+            "node": "2. Ler Site Oficial",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Achou Candidatos no Maps/Site?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Ler Site Oficial": {
+      "main": [
+        [
+          {
+            "node": "Extrair WhatsApp e Insta do Site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair WhatsApp e Insta do Site": {
+      "main": [
+        [
+          {
+            "node": "Achou Candidatos no Maps/Site?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Achou Candidatos no Maps/Site?": {
+      "main": [
+        [
+          {
+            "node": "Testar Candidatos Maps/Site (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ja Tem @Instagram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar Candidatos Maps/Site (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Validar Retorno Maps/Site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Retorno Maps/Site": {
+      "main": [
+        [
+          {
+            "node": "Resolveu Antes do Insta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolveu Antes do Insta?": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Resultado Final",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ja Tem @Instagram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ja Tem @Instagram?": {
+      "main": [
+        [
+          {
+            "node": "Encontrou Perfil Insta?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "3a. Descobrir @Insta no Google (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3a. Descobrir @Insta no Google (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Extrair @Handle do Google",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair @Handle do Google": {
+      "main": [
+        [
+          {
+            "node": "Encontrou Perfil Insta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encontrou Perfil Insta?": {
+      "main": [
+        [
+          {
+            "node": "3b. Ler Perfil Instagram (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consolidar Resultado Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3b. Ler Perfil Instagram (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Extrair Contatos da Bio/Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Contatos da Bio/Links": {
+      "main": [
+        [
+          {
+            "node": "Precisa Abrir Linktree/Bio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precisa Abrir Linktree/Bio?": {
+      "main": [
+        [
+          {
+            "node": "3c. Ler Linktree/Agregador",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Achou Candidatos no Insta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3c. Ler Linktree/Agregador": {
+      "main": [
+        [
+          {
+            "node": "Extrair WhatsApp do Agregador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair WhatsApp do Agregador": {
+      "main": [
+        [
+          {
+            "node": "Achou Candidatos no Insta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Achou Candidatos no Insta?": {
+      "main": [
+        [
+          {
+            "node": "Testar Candidatos Insta (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consolidar Resultado Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar Candidatos Insta (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Validar Retorno Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Retorno Instagram": {
+      "main": [
+        [
+          {
+            "node": "Consolidar Resultado Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar Resultado Final": {
+      "main": [
+        [
+          {
+            "node": "Atualizar Dados no CRM?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Dados no CRM?": {
+      "main": [
+        [
+          {
+            "node": "Salvar Descobertas no Lead (CRM)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retornar para Workflow Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar Descobertas no Lead (CRM)": {
+      "main": [
+        [
+          {
+            "node": "Retornar para Workflow Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "Prospector CRM"
+    },
+    {
+      "name": "Enriquecimento"
+    }
+  ]
+}
