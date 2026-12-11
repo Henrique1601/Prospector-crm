@@ -570,7 +570,8 @@ return queue;`
               headerParameters: { parameters: [{ name: "Content-Type", value: "application/json" }] },
               sendBody: true,
               specifyBody: "json",
-              jsonBody: '={\n  "type": "whatsapp",\n  "content": "[n8n + Evolution API] Mensagem inicial enviada automaticamente: " + {{ JSON.stringify($(\'Loop de 1 em 1\').item.json.messageText) }}\n}',
+              jsonBody:
+                "={{ JSON.stringify({ type: 'whatsapp', content: '[n8n + Evolution API] Mensagem inicial enviada automaticamente: ' + $('Loop de 1 em 1').item.json.messageText }) }}",
               options: {}
             },
             id: "node-log-interaction",
