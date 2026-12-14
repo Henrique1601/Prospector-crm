@@ -101,7 +101,7 @@ export function PipelineView({
   const [segmentFilter, setSegmentFilter] = useState<string>("all");
   const [presenceFilter, setPresenceFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
-  const [quickFilter, setQuickFilter] = useState<"all" | "no-site" | "with-whatsapp" | "today-followup" | "high-priority">("all");
+  const [quickFilter, setQuickFilter] = useState<"all" | "no-site" | "with-whatsapp" | "no-whatsapp" | "today-followup" | "high-priority">("all");
   const [neighborhoodFilter, setNeighborhoodFilter] = useState<string>("all");
 
   // Ordenação
@@ -142,6 +142,7 @@ export function PipelineView({
       all: leads.length,
       noSite: leads.filter((l) => l.siteStatus === "none" || !l.website || l.website.includes("wa.me")).length,
       withWhatsapp: leads.filter((l) => Boolean(l.hasWhatsapp)).length,
+      noWhatsapp: leads.filter((l) => !l.hasWhatsapp).length,
       todayFollowup: todayFollowUps.length,
       highPriority: leads.filter((l) => ["high", "urgent"].includes(l.priority)).length
     };
@@ -188,6 +189,8 @@ export function PipelineView({
         if (!hasNoSite) return false;
       } else if (quickFilter === "with-whatsapp") {
         if (!lead.hasWhatsapp) return false;
+      } else if (quickFilter === "no-whatsapp") {
+        if (lead.hasWhatsapp) return false;
       } else if (quickFilter === "today-followup") {
         if (!lead.nextFollowUp || lead.nextFollowUp.slice(0, 10) > todayIsoStr) return false;
       } else if (quickFilter === "high-priority") {
@@ -408,6 +411,18 @@ export function PipelineView({
             </button>
             <button
               type="button"
+              className={`smart-chip ${quickFilter === "no-whatsapp" ? "active" : ""}`}
+              onClick={() => {
+                setQuickFilter("no-whatsapp");
+                setPage(1);
+              }}
+              title="Filtrar leads sem WhatsApp ativo ou sem número válido"
+            >
+              <span>Sem WhatsApp</span>
+              <span className={`chip-count ${quickCounts.noWhatsapp > 0 ? "warning" : ""}`}>{quickCounts.noWhatsapp}</span>
+            </button>
+            <button
+              type="button"
               className={`smart-chip ${quickFilter === "today-followup" ? "active" : ""}`}
               onClick={() => {
                 setQuickFilter("today-followup");
@@ -581,7 +596,7 @@ export function PipelineView({
             </select>
           </div>
 
-          {(stageFilter !== "all" || segmentFilter !== "all" || presenceFilter !== "all" || cityFilter !== "all" || neighborhoodFilter !== "all" || query) && (
+          {(stageFilter !== "all" || segmentFilter !== "all" || presenceFilter !== "all" || cityFilter !== "all" || neighborhoodFilter !== "all" || quickFilter !== "all" || query) && (
             <button
               type="button"
               className="reset-filters-btn"
@@ -591,6 +606,7 @@ export function PipelineView({
                 setPresenceFilter("all");
                 setCityFilter("all");
                 setNeighborhoodFilter("all");
+                setQuickFilter("all");
                 setQuery("");
                 setPage(1);
               }}
@@ -691,9 +707,12 @@ export function PipelineView({
                                   <MessageCircle size={14} /> {lead.phone || "WhatsApp"}
                                 </a>
                               ) : lead.phone ? (
-                                <span className="table-phone-text">{lead.phone}</span>
+                                <div className="table-no-wa-wrap">
+                                  <span className="table-phone-text">{lead.phone}</span>
+                                  <span className="badge-no-wa">Sem WhatsApp</span>
+                                </div>
                               ) : (
-                                <span className="muted">–</span>
+                                <span className="badge-no-wa">Sem WhatsApp</span>
                               )}
                             </div>
                           </td>
