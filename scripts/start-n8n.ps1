@@ -1,4 +1,4 @@
-﻿# Inicia o n8n local carregando .env.n8n (se existir) ou padrões seguros do Prospector CRM
+# Inicia o n8n local carregando .env.n8n (se existir) ou padrões seguros do Prospector CRM
 $ErrorActionPreference = "Stop"
 $rootDir = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $rootDir ".env.n8n"
@@ -8,7 +8,7 @@ $env:N8N_BLOCK_ENV_ACCESS_IN_NODE = "false"
 $env:GENERIC_TIMEZONE = "America/Sao_Paulo"
 $env:TZ = "America/Sao_Paulo"
 if (-not $env:PROSPECTOR_API_URL) { $env:PROSPECTOR_API_URL = "https://api-prospector-delta.vercel.app" }
-if (-not $env:PROSPECTOR_WEB_URL) { $env:PROSPECTOR_WEB_URL = "https://prospector-crm-pessoal.vercel.app" }
+if (-not $env:PROSPECTOR_WEB_URL) { $env:PROSPECTOR_WEB_URL = "https://web-sigma-seven-fczm4c576k.vercel.app" }
 if (-not $env:HENRIQUE_WHATSAPP_NUMBER) { $env:HENRIQUE_WHATSAPP_NUMBER = "5513991383222" }
 if (-not $env:DAILY_OUTREACH_LIMIT) { $env:DAILY_OUTREACH_LIMIT = "10" }
 if (-not $env:EVOLUTION_INSTANCE) { $env:EVOLUTION_INSTANCE = "principal" }

@@ -71,7 +71,7 @@ const todayFollowUps = leads.filter(lead => {
 const repliedPending = leads.filter(lead => lead.stage === 'replied');
 const hotLeads = leads.filter(lead => lead.priority === 'urgent' && ['new', 'analyzed'].includes(lead.stage)).slice(0, 3);
 const totalFollowUps = todayFollowUps.length;
-const crmWebUrl = $env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app';
+const crmWebUrl = $env.PROSPECTOR_WEB_URL || 'https://web-sigma-seven-fczm4c576k.vercel.app';
 
 let messageText = \`🌅 *Bom dia, Henrique!*\\nAqui está seu radar matinal do *Prospector CRM* (\${brasilDateStr}):\\n\\n\`;
 
@@ -285,7 +285,7 @@ return [{
               sendBody: true,
               specifyBody: "json",
               jsonBody:
-                '={\n  "number": "{{ $env.HENRIQUE_WHATSAPP_NUMBER || \'5513991383222\' }}",\n  "text": {{ JSON.stringify("🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* " + $json.name + "\\n📍 *Cidade:* " + ($json.city || \'Santos\') + "\\n📞 *Telefone:* " + ($json.phone || \'\') + "\\n\\n💬 *Mensagem do Cliente:*\\n\\"" + $(\'Filtrar Evento Evolution\').item.json.messageText + "\\"\\n\\n⚡ *Status:* Card movido para \'Respondeu\' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção:*\\n" + ($env.PROSPECTOR_WEB_URL || \'https://prospector-crm-pessoal.vercel.app\') + "/?lead=" + $json.id) }}\n}'
+                '={\n  "number": "{{ $env.HENRIQUE_WHATSAPP_NUMBER || \'5513991383222\' }}",\n  "text": {{ JSON.stringify("🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* " + $json.name + "\\n📍 *Cidade:* " + ($json.city || \'Santos\') + "\\n📞 *Telefone:* " + ($json.phone || \'\') + "\\n\\n💬 *Mensagem do Cliente:*\\n\\"" + $(\'Filtrar Evento Evolution\').item.json.messageText + "\\"\\n\\n⚡ *Status:* Card movido para \'Respondeu\' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção:*\\n" + ($env.PROSPECTOR_WEB_URL || \'https://web-sigma-seven-fczm4c576k.vercel.app\') + "/?lead=" + $json.id) }}\n}'
             },
             id: "node-alert-henrique",
             name: "Alertar WhatsApp Henrique",

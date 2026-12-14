@@ -135,7 +135,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🚀 *PROSPECÇÃO AUTOMÁTICA CONCLUÍDA!*\\n\\n🎯 *Nicho:* \" + $('Definir Nicho & Parâmetros').item.json.searchQuery + \"\\n📥 *Leads Qualificados Inseridos:* \" + $input.all().length + \" empresas\\n🤖 *Qualificação IA:* Scores calculados e roteiros prontos no CRM!\\n\\n👉 *Acesse o CRM para revisar:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app')) }}\n}",
+        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🚀 *PROSPECÇÃO AUTOMÁTICA CONCLUÍDA!*\\n\\n🎯 *Nicho:* \" + $('Definir Nicho & Parâmetros').item.json.searchQuery + \"\\n📥 *Leads Qualificados Inseridos:* \" + $input.all().length + \" empresas\\n🤖 *Qualificação IA:* Scores calculados e roteiros prontos no CRM!\\n\\n👉 *Acesse o CRM para revisar:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://web-sigma-seven-fczm4c576k.vercel.app')) }}\n}",
         "options": {}
       },
       "id": "node-notify-whatsapp",

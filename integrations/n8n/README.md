@@ -72,7 +72,7 @@ Para que os workflows funcionem sem você precisar alterar nós individualmente,
 ```bash
 # URLs do Prospector CRM
 PROSPECTOR_API_URL=https://api-prospector-delta.vercel.app
-PROSPECTOR_WEB_URL=https://prospector-crm-pessoal.vercel.app
+PROSPECTOR_WEB_URL=https://web-sigma-seven-fczm4c576k.vercel.app
 
 # WhatsApp de Henrique para Alertas
 HENRIQUE_WHATSAPP_NUMBER=5513991383222

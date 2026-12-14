@@ -63,7 +63,7 @@ services:
       - TZ=America/Sao_Paulo
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - PROSPECTOR_API_URL=https://api-prospector-delta.vercel.app
-      - PROSPECTOR_WEB_URL=https://prospector-crm-pessoal.vercel.app
+      - PROSPECTOR_WEB_URL=https://web-sigma-seven-fczm4c576k.vercel.app
       - HENRIQUE_WHATSAPP_NUMBER=5513991383222
       - DAILY_OUTREACH_LIMIT=10
       - EVOLUTION_API_URL=http://evolution-api:8080

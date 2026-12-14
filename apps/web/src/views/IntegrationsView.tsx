@@ -747,7 +747,7 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
                   className="secondary btn-sm"
                   onClick={() =>
                     handleCopy(
-                      `PROSPECTOR_API_URL=${apiBaseUrl || "https://api-prospector-delta.vercel.app"}\nPROSPECTOR_WEB_URL=https://prospector-crm-pessoal.vercel.app\nHENRIQUE_WHATSAPP_NUMBER=5513991383222\nEVOLUTION_API_URL=https://sua-evolution-api.com\nEVOLUTION_API_KEY=sua_chave_aqui\nEVOLUTION_INSTANCE=principal\nAPIFY_API_TOKEN=seu_token_apify`,
+                      `PROSPECTOR_API_URL=${apiBaseUrl || "https://api-prospector-delta.vercel.app"}\nPROSPECTOR_WEB_URL=https://web-sigma-seven-fczm4c576k.vercel.app\nHENRIQUE_WHATSAPP_NUMBER=5513991383222\nEVOLUTION_API_URL=https://sua-evolution-api.com\nEVOLUTION_API_KEY=sua_chave_aqui\nEVOLUTION_INSTANCE=principal\nAPIFY_API_TOKEN=seu_token_apify`,
                       "env-vars"
                     )
                   }
@@ -772,7 +772,7 @@ export function IntegrationsView({ onLeadSelect, onLeadCreated }: IntegrationsVi
               <div className="code-box-dock">
                 <pre className="code-view">
 {`PROSPECTOR_API_URL=${apiBaseUrl || "https://api-prospector-delta.vercel.app"}
-PROSPECTOR_WEB_URL=https://prospector-crm-pessoal.vercel.app
+PROSPECTOR_WEB_URL=https://web-sigma-seven-fczm4c576k.vercel.app
 HENRIQUE_WHATSAPP_NUMBER=5513991383222
 EVOLUTION_API_URL=https://sua-evolution-api.com
 EVOLUTION_API_KEY=sua_chave_aqui

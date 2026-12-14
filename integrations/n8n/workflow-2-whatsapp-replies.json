@@ -284,7 +284,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* \" + $json.name + \"\\n📍 *Cidade:* \" + ($json.city || 'Santos') + \" (\" + ($json.segment || 'Geral') + \")\\n📞 *Telefone:* \" + ($json.phone || '') + \"\\n\\n💬 *Mensagem do Cliente:*\\n\\\"\" + $('Preparar Mensagem Final').first().json.finalMessageText + \"\\\"\\n\\n⚡ *Status:* Card movido para '\" + ($('Filtrar Evento Evolution').item.json.targetStage || 'replied') + \"' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção e fechar a reunião:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app') + \"/?lead=\" + $json.id) }}\n}",
+        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* \" + $json.name + \"\\n📍 *Cidade:* \" + ($json.city || 'Santos') + \" (\" + ($json.segment || 'Geral') + \")\\n📞 *Telefone:* \" + ($json.phone || '') + \"\\n\\n💬 *Mensagem do Cliente:*\\n\\\"\" + $('Preparar Mensagem Final').first().json.finalMessageText + \"\\\"\\n\\n⚡ *Status:* Card movido para '\" + ($('Filtrar Evento Evolution').item.json.targetStage || 'replied') + \"' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção e fechar a reunião:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://web-sigma-seven-fczm4c576k.vercel.app') + \"/?lead=\" + $json.id) }}\n}",
         "options": {}
       },
       "id": "node-alert-henrique",
