@@ -77,13 +77,17 @@ Nenhum robô no n8n dispara mensagens frias de venda ou propostas sem que Henriq
 - **Arquivo:** `integrations/n8n/workflow-7-deep-whatsapp-enrichment.json` (`N8N_DEEP_ENRICH_WORKFLOW_ID`)
 - **Funcionamento (3 camadas + Early Return):**
   1. **Google Maps (`compass~crawler-google-places`):** busca telefones alternativos e `website`.
-  2. **Site Oficial:** extrai links `wa.me/`, celulares e `@instagram`. Se já validar um WhatsApp na Evolution API, retorna imediatamente sem gastar créditos no Instagram.
-  3. **Instagram (`apify~google-search-scraper` + `apify~instagram-profile-scraper` + Linktree/agregadores):** descobre o perfil, lê bio/links e revalida candidatos na Evolution API.
-  4. Salva descobertas (`phone`, `website`, `instagram`) via `PATCH /api/leads/:id`.
+  2. **Site Oficial:** extrai links `wa.me/`, `tel:`, telefones fixos e celulares e `@instagram`. Se já validar um WhatsApp na Evolution API, retorna imediatamente sem gastar créditos no Instagram.
+  3. **Instagram (`apify~google-search-scraper` + `apify~instagram-profile-scraper` + Linktree/agregadores):** descobre o perfil, lê bio/links (fixos + celulares + `tel:`) e revalida candidatos na Evolution API.
+  4. Salva descobertas (`phone`, `hasWhatsapp: true`, `whatsappUrl: "https://wa.me/..."`, `website`, `instagram`) via `PATCH /api/leads/:id`.
 
 ### 8. Piloto Automático Direto — Sem Trava de Número
 - **Arquivo:** `integrations/n8n/workflow-8-autopilot-direct-send.json`
 - **Funcionamento:** Variante do `05` (inativa por padrão para evitar conflito de cron) que envia sem a verificação prévia de número na Evolution API, com `retryOnFail` (3x) na API e `continueRegularOutput` no envio para registrar eventuais falhas sem parar o loop.
+
+### 9. Repescagem de Leads Sem WhatsApp (Gerar Link `wa.me`)
+- **Arquivo:** `integrations/n8n/workflow-9-reprocess-no-whatsapp.json`
+- **Funcionamento:** Execução manual sob demanda que busca `GET /api/leads`, filtra leads sem WhatsApp/link (`!hasWhatsapp || !whatsappUrl`), aciona o Sub-workflow `07` em lote (até `REPROCESS_LIMIT`, padrão `25`) e envia no WhatsApp de Henrique o resumo dos links `https://wa.me/...` gerados.
 
 ---
 
