@@ -11,7 +11,10 @@ import { handleMcpRequest } from "./mcp.js";
 import { discoverProspectingLeads } from "./prospecting.js";
 import { generateScraperQueries, liveScrapeGoogleMaps, parseGoogleMapsScraperInput } from "./scraper.js";
 import { readStore, writeStore } from "./store.js";
-import { stages, type ApproachConversionStats, type AutomationRunLog, type CityConversionStats, type ConversionAnalytics, type DemoVersion, type Lead, type SegmentConversionStats } from "./types.js";
+import { analyticsRouter } from "./routes/analytics.js";
+import { authRouter, requireCrmAuth } from "./routes/auth.js";
+import { proposalsRouter } from "./routes/proposals.js";
+import { stages, type AutomationRunLog, type DemoVersion, type Lead } from "./types.js";
 
 const app = express();
 app.use(cors());
@@ -29,38 +32,10 @@ app.all("/api/mcp", async (req, res) => {
 
 app.use(express.json({ limit: "5mb" }));
 
-app.get("/api/auth/status", (_req, res) => {
-  res.json({ protected: Boolean(process.env.CRM_ACCESS_TOKEN) });
-});
-
-app.post("/api/auth/verify", (req, res) => {
-  const configuredToken = process.env.CRM_ACCESS_TOKEN;
-  if (!configuredToken) return res.json({ ok: true, protected: false });
-  const { token } = z.object({ token: z.string().min(1) }).parse(req.body || {});
-  if (!isValidIntegrationToken(`Bearer ${token}`, configuredToken)) {
-    return res.status(401).json({ ok: false, message: "Chave de acesso inválida" });
-  }
-  return res.json({ ok: true, protected: true });
-});
-
-app.use("/api", (req, res, next) => {
-  const configuredToken = process.env.CRM_ACCESS_TOKEN;
-  if (!configuredToken) return next();
-
-  const publicPaths = ["/health", "/auth/status", "/auth/verify", "/mcp", "/integrations/leads", "/webhooks/lead"];
-  if (publicPaths.some((p) => req.path === p) || /^\/proposals\/[^/]+\/(public|approve)$/.test(req.path)) {
-    return next();
-  }
-
-  const headerToken = req.headers["x-crm-token"]
-    ? `Bearer ${String(req.headers["x-crm-token"])}`
-    : req.headers.authorization;
-
-  if (!isValidIntegrationToken(headerToken, configuredToken)) {
-    return res.status(401).json({ message: "Autenticação necessária para acessar o CRM." });
-  }
-  return next();
-});
+app.use("/api", requireCrmAuth);
+app.use("/api", authRouter);
+app.use("/api", analyticsRouter);
+app.use("/api", proposalsRouter);
 
 app.get("/api/health", (_req, res) => res.json({
   ok: true,
@@ -461,117 +436,6 @@ app.get("/api/leads/export/csv", async (_req, res) => {
   res.setHeader("Content-Disposition", 'attachment; filename="prospector-leads.csv"');
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.send(csvContent);
-});
-
-app.get("/api/dashboard", async (_req, res) => {
-  const { leads } = await readStore();
-  const count = (stage: Lead["stage"]) => leads.filter((lead) => lead.stage === stage).length;
-  const contacted = leads.filter((lead) => !["new", "analyzed"].includes(lead.stage)).length;
-  const replies = leads.filter((lead) => ["replied", "meeting", "proposal", "won"].includes(lead.stage)).length;
-  res.json({ total: leads.length, highPriority: leads.filter((lead) => ["high", "urgent"].includes(lead.priority)).length, contacted, replies, won: count("won"), responseRate: contacted ? Math.round((replies / contacted) * 100) : 0, stages: Object.fromEntries(stages.map((item) => [item, count(item)])) });
-});
-
-app.get("/api/analytics/conversion", async (_req, res) => {
-  const { leads } = await readStore();
-  const totalLeads = leads.length;
-  const contactedLeads = leads.filter((l) => !["new", "analyzed"].includes(l.stage)).length;
-  const repliesCount = leads.filter((l) => ["replied", "meeting", "proposal", "won"].includes(l.stage)).length;
-  const proposalsCount = leads.filter((l) => ["proposal", "won"].includes(l.stage)).length;
-  const wonCount = leads.filter((l) => l.stage === "won").length;
-  const lostCount = leads.filter((l) => l.stage === "lost").length;
-
-  const overallWinRate = totalLeads > 0 ? Math.round((wonCount / totalLeads) * 100) : 0;
-  const contactToReplyRate = contactedLeads > 0 ? Math.round((repliesCount / contactedLeads) * 100) : 0;
-  const replyToProposalRate = repliesCount > 0 ? Math.round((proposalsCount / repliesCount) * 100) : 0;
-  const proposalToWonRate = proposalsCount > 0 ? Math.round((wonCount / proposalsCount) * 100) : 0;
-
-  // Breakdown por Cidade
-  const cityMap = new Map<string, Lead[]>();
-  for (const lead of leads) {
-    const city = lead.city || "Outra";
-    if (!cityMap.has(city)) cityMap.set(city, []);
-    cityMap.get(city)!.push(lead);
-  }
-
-  const cities: CityConversionStats[] = Array.from(cityMap.entries()).map(([city, list]) => {
-    const total = list.length;
-    const contacted = list.filter((l) => !["new", "analyzed"].includes(l.stage)).length;
-    const replies = list.filter((l) => ["replied", "meeting", "proposal", "won"].includes(l.stage)).length;
-    const won = list.filter((l) => l.stage === "won").length;
-    return {
-      city,
-      total,
-      contacted,
-      replies,
-      won,
-      responseRate: contacted > 0 ? Math.round((replies / contacted) * 100) : 0,
-      winRate: total > 0 ? Math.round((won / total) * 100) : 0
-    };
-  }).sort((a, b) => b.total - a.total);
-
-  // Breakdown por Segmento
-  const segmentMap = new Map<string, Lead[]>();
-  for (const lead of leads) {
-    const segment = lead.segment || "Geral";
-    if (!segmentMap.has(segment)) segmentMap.set(segment, []);
-    segmentMap.get(segment)!.push(lead);
-  }
-
-  const segments: SegmentConversionStats[] = Array.from(segmentMap.entries()).map(([segment, list]) => {
-    const total = list.length;
-    const contacted = list.filter((l) => !["new", "analyzed"].includes(l.stage)).length;
-    const replies = list.filter((l) => ["replied", "meeting", "proposal", "won"].includes(l.stage)).length;
-    const won = list.filter((l) => l.stage === "won").length;
-    return {
-      segment,
-      total,
-      contacted,
-      replies,
-      won,
-      responseRate: contacted > 0 ? Math.round((replies / contacted) * 100) : 0,
-      winRate: total > 0 ? Math.round((won / total) * 100) : 0
-    };
-  }).sort((a, b) => b.total - a.total);
-
-  // Breakdown por Tipo de Abordagem (Teste A/B)
-  const approachMap = new Map<string, Lead[]>();
-  for (const lead of leads) {
-    if (["new", "analyzed"].includes(lead.stage) && !lead.lastApproachType) continue;
-    const approach = lead.lastApproachType || "direct";
-    if (!approachMap.has(approach)) approachMap.set(approach, []);
-    approachMap.get(approach)!.push(lead);
-  }
-
-  const approachStats: ApproachConversionStats[] = Array.from(approachMap.entries()).map(([approach, list]) => {
-    const total = list.length;
-    const replies = list.filter((l) => ["replied", "meeting", "proposal", "won"].includes(l.stage)).length;
-    const won = list.filter((l) => l.stage === "won").length;
-    return {
-      approach,
-      total,
-      replies,
-      won,
-      responseRate: total > 0 ? Math.round((replies / total) * 100) : 0
-    };
-  }).sort((a, b) => b.responseRate - a.responseRate || b.total - a.total);
-
-  const analytics: ConversionAnalytics = {
-    totalLeads,
-    contactedLeads,
-    repliesCount,
-    proposalsCount,
-    wonCount,
-    lostCount,
-    overallWinRate,
-    contactToReplyRate,
-    replyToProposalRate,
-    proposalToWonRate,
-    cities,
-    segments,
-    approachStats
-  };
-
-  res.json(analytics);
 });
 
 app.post("/api/leads/resolve-maps", async (req, res) => {
@@ -1163,74 +1027,6 @@ Eu já montei uma prévia visual pensada especialmente pra empresa de vocês, le
     corePitch: "Perda invisível no celular e Google Maps",
     cta: "Permissão para enviar demonstração de 30 segundos",
     script
-  });
-});
-
-app.get("/api/proposals/:id/public", async (req, res) => {
-  const store = await readStore();
-  const lead = store.leads.find((item) => item.id === req.params.id);
-  if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
-
-  res.json({
-    proposalId: `PROP-${lead.id.substring(0, 8).toUpperCase()}`,
-    createdAt: new Date().toISOString(),
-    developer: {
-      name: "Henrique Bezerra dos Santos",
-      role: "Desenvolvedor Web Full-Stack",
-      portfolio: "https://bezerraportifolio.netlify.app/",
-      whatsapp: "(13) 99138-3222",
-      email: "henriquebs1601@gmail.com",
-      linkedin: "www.linkedin.com/in/henriquebezerra-dev"
-    },
-    client: {
-      name: lead.name,
-      segment: lead.segment,
-      city: lead.city,
-      state: lead.state,
-      phone: lead.phone,
-      website: lead.website,
-      digitalPresence: lead.digitalPresence,
-      opportunity: lead.opportunity
-    },
-    scope: [
-      "Landing Page Ultra-rápida (carregamento < 1.5s)",
-      "Botão flutuante de WhatsApp com mensagem pré-formatada",
-      "Otimização SEO Local para Google e Google Maps",
-      "Design 100% responsivo para celulares e computadores",
-      "Certificado de Segurança SSL (HTTPS)",
-      "Hospedagem inclusa por 12 meses",
-      "Treinamento e suporte direto com Henrique"
-    ],
-    pricing: {
-      oneTimePrice: 1800,
-      installments: "3x de R$ 600 sem juros ou 5% à vista (R$ 1.710)",
-      deliveryTimeDays: 7
-    },
-    approvalWhatsappUrl: `https://wa.me/5513991383222?text=${encodeURIComponent(`Olá Henrique! Vi a proposta comercial online da ${lead.name} e gostaria de aprovar o projeto do site!`)}`
-  });
-});
-
-app.post("/api/proposals/:id/approve", async (req, res) => {
-  const store = await readStore();
-  const lead = store.leads.find((item) => item.id === req.params.id);
-  if (!lead) return res.status(404).json({ message: "Lead não encontrado" });
-
-  if (["new", "analyzed", "contacted", "replied", "meeting"].includes(lead.stage)) {
-    lead.stage = "proposal";
-  }
-  lead.interactions.unshift({
-    id: crypto.randomUUID(),
-    type: "reply",
-    content: "Cliente clicou em Aprovar Proposta Comercial na página pública (?proposta=).",
-    createdAt: new Date().toISOString()
-  });
-  lead.updatedAt = new Date().toISOString();
-  await writeStore(store);
-
-  res.json({
-    success: true,
-    proposalId: `PROP-${lead.id.substring(0, 8).toUpperCase()}`,
-    stage: lead.stage
   });
 });
 

@@ -1,0 +1,163 @@
+/* ==========================================================================
+   Hybrid Executive Double-Bezel Design System Layer
+   Deep OLED Sidebar (#071719) + Clean Canvas (#edf4f2) + Bento Double-Bezel
+   ========================================================================== */
+
+/* Sidebar Refinement */
+.sidebar {
+  background: linear-gradient(180deg, #071719 0%, #051113 100%);
+  box-shadow: inset -1px 0 0 rgba(163, 222, 210, 0.08);
+}
+
+.sidebar-nav-btn {
+  transition: transform 160ms var(--ease-spring), background-color 160ms ease, color 160ms ease;
+}
+
+.sidebar-nav-btn:hover {
+  transform: translateX(2px);
+}
+
+.sidebar-nav-btn.active {
+  background: linear-gradient(90deg, rgba(234, 88, 12, 0.16) 0%, rgba(26, 86, 88, 0.28) 100%);
+  box-shadow: inset 3px 0 0 var(--coral), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Topbar & Command Pill */
+.topbar {
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(10, 31, 34, 0.07);
+}
+
+.topbar h1 {
+  letter-spacing: -0.025em;
+}
+
+.topbar-command-trigger {
+  background: #ffffff;
+  border: 1px solid rgba(10, 31, 34, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px -2px rgba(7, 23, 25, 0.06);
+}
+
+.topbar-command-trigger:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+}
+
+/* Bento Double-Bezel Cards */
+.metric,
+.pipeline,
+.view-card,
+.analytics-section-card,
+.routine-checklist-card {
+  border: 1px solid rgba(10, 31, 34, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 30px -8px rgba(7, 23, 25, 0.07),
+    0 2px 6px -1px rgba(7, 23, 25, 0.03);
+}
+
+.metric {
+  transition: transform 200ms var(--ease-spring), box-shadow 200ms var(--ease-spring), border-color 200ms ease;
+}
+
+.metric:hover {
+  transform: translateY(-2px);
+  border-color: rgba(26, 86, 88, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 16px 36px -10px rgba(7, 23, 25, 0.11);
+}
+
+.metric strong {
+  font-family: "Space Grotesk", sans-serif;
+  letter-spacing: -0.03em;
+}
+
+/* Smart Chips & Filter Bar Polish */
+.smart-chip {
+  transition: transform 160ms var(--ease-spring), background-color 160ms ease, border-color 160ms ease;
+}
+
+.smart-chip:hover {
+  transform: translateY(-1px);
+}
+
+.smart-chip.active,
+.smart-chip.active:hover,
+.smart-chip.active:focus,
+.smart-chip.active:focus-visible {
+  background: #071719;
+  color: #ffffff;
+  border-color: #071719;
+  box-shadow: 0 6px 16px -4px rgba(7, 23, 25, 0.25);
+}
+
+/* Table Refinement */
+.table-wrap {
+  border-radius: 14px;
+  border: 1px solid rgba(10, 31, 34, 0.08);
+  overflow: hidden;
+  overflow-x: auto;
+}
+
+.table-wrap thead th {
+  background: #f4f9f7;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.lead-table-row {
+  transition: background-color 140ms ease;
+}
+
+.lead-table-row:hover {
+  background: rgba(26, 86, 88, 0.045);
+}
+
+/* Kanban Cards Double-Bezel */
+.kanban-column {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(10, 31, 34, 0.07);
+  border-radius: 16px;
+}
+
+.kanban-card {
+  border: 1px solid rgba(10, 31, 34, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px -4px rgba(7, 23, 25, 0.06);
+  transition: transform 180ms var(--ease-spring), box-shadow 180ms var(--ease-spring), border-color 180ms ease;
+}
+
+.kanban-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(26, 86, 88, 0.25);
+  box-shadow: 0 12px 24px -8px rgba(7, 23, 25, 0.12);
+}
+
+.kanban-card-footer {
+  gap: 6px;
+}
+
+.kanban-shift-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Command Radar Card */
+.command {
+  background: radial-gradient(circle at 85% 20%, rgba(26, 86, 88, 0.35), transparent 55%), #071719;
+  border: 1px solid rgba(163, 222, 210, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 44px -12px rgba(7, 23, 25, 0.35);
+}
+
+/* LeadDrawer Refinement */
+.drawer {
+  box-shadow: -16px 0 48px -12px rgba(7, 23, 25, 0.25);
+}
+
+.drawer-tab-btn.active {
+  background: #071719;
+  color: #ffffff;
+  box-shadow: 0 4px 12px -3px rgba(7, 23, 25, 0.25);
+}
