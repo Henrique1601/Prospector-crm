@@ -81,6 +81,15 @@ export const api = {
   batchAdd: (leads: Partial<Lead>[], autoAnalyze?: boolean) => request<{ created: number; leads: Lead[] }>("/api/leads/batch", { method: "POST", body: JSON.stringify({ leads, autoAnalyze }) }),
   interaction: (id: string, content: string) => request<Lead>(`/api/leads/${id}/interactions`, { method: "POST", body: JSON.stringify({ type: "note", content }) }),
   stage: (id: string, stage: Stage) => request<Lead>(`/api/leads/${id}`, { method: "PATCH", body: JSON.stringify({ stage }) }),
+  bulkStage: (ids: string[], stage: Stage) =>
+    request<{ success: boolean; updatedCount: number; stage: Stage }>("/api/leads/bulk-stage", {
+      method: "POST",
+      body: JSON.stringify({ ids, stage })
+    }),
+  verifyWhatsapp: (id: string) =>
+    request<{ success: boolean; exists: boolean; verifiedNumber: string; lead: Lead }>(`/api/leads/${id}/verify-whatsapp`, {
+      method: "POST"
+    }),
   auditLead: (id: string) => request<import("./types").LeadAuditResult>(`/api/leads/${id}/audit`, { method: "POST" }),
   getAudioScript: (id: string) => request<import("./types").AudioScriptResult>(`/api/leads/${id}/audio-script`, { method: "POST" }),
   getPublicProposal: (id: string) => request<import("./types").PublicProposalData>(`/api/proposals/${id}/public`),

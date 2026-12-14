@@ -53,6 +53,7 @@ export interface PipelineViewProps {
   onViewModeChange?: (mode: "table" | "kanban") => void;
   onSelectLead: (lead: Lead) => void;
   onUpdateStage: (leadId: string, newStage: Stage) => void;
+  onBulkRefresh?: () => void;
   onAnalyzeNext: () => void;
   onOpenAddModal: () => void;
   onOpenBatchModal: () => void;
@@ -91,6 +92,7 @@ export function PipelineView({
   onViewModeChange,
   onSelectLead,
   onUpdateStage,
+  onBulkRefresh,
   onAnalyzeNext,
   onOpenAddModal,
   onOpenBatchModal
@@ -114,6 +116,71 @@ export function PipelineView({
   const setViewMode = onViewModeChange ?? setInternalViewMode;
   const [page, setPage] = useState(1);
   const pageSize = 15;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState<string>("");
+  const [bulkNotice, setBulkNotice] = useState<string>("");
+
+  const toggleSelectLead = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const handleBulkStage = async (stage: Stage) => {
+    if (!selectedIds.length) return;
+    setBulkBusy("stage");
+    setBulkNotice("");
+    try {
+      const res = await api.bulkStage(selectedIds, stage);
+      setBulkNotice(`${res.updatedCount} lead(s) movido(s) para "${stageLabels[stage]}".`);
+      setSelectedIds([]);
+      onBulkRefresh?.();
+    } catch (err) {
+      setBulkNotice(err instanceof Error ? err.message : "Erro ao mover leads em lote.");
+    } finally {
+      setBulkBusy("");
+    }
+  };
+
+  const handleBulkAnalyze = async () => {
+    if (!selectedIds.length) return;
+    setBulkBusy("analyze");
+    setBulkNotice("");
+    let done = 0;
+    try {
+      for (const id of selectedIds.slice(0, 10)) {
+        await api.analyze(id);
+        done++;
+      }
+      setBulkNotice(`${done} lead(s) analisado(s) com IA.`);
+      setSelectedIds([]);
+      onBulkRefresh?.();
+    } catch (err) {
+      setBulkNotice(err instanceof Error ? err.message : "Erro ao analisar leads em lote.");
+    } finally {
+      setBulkBusy("");
+    }
+  };
+
+  const handleBulkVerifyWhatsapp = async () => {
+    if (!selectedIds.length) return;
+    setBulkBusy("verify");
+    setBulkNotice("");
+    let active = 0;
+    let inactive = 0;
+    try {
+      for (const id of selectedIds.slice(0, 10)) {
+        const res = await api.verifyWhatsapp(id);
+        if (res.exists) active++;
+        else inactive++;
+      }
+      setBulkNotice(`Verificação concluída: ${active} com WhatsApp ativo, ${inactive} sem WhatsApp.`);
+      setSelectedIds([]);
+      onBulkRefresh?.();
+    } catch (err) {
+      setBulkNotice(err instanceof Error ? err.message : "Erro ao verificar WhatsApp em lote.");
+    } finally {
+      setBulkBusy("");
+    }
+  };
 
   const todayIsoStr = useMemo(() => {
     const d = new Date();
@@ -621,6 +688,56 @@ export function PipelineView({
         </div>
 
         {/* Renderização Tabela vs Kanban */}
+        {bulkNotice && (
+          <div className="evo-send-feedback ok" style={{ marginBottom: "10px" }}>
+            {bulkNotice}
+          </div>
+        )}
+
+        {selectedIds.length > 0 && viewMode === "table" && (
+          <div className="bulk-actions-bar" role="region" aria-label="Ações em lote">
+            <span className="bulk-count-pill">
+              <strong>{selectedIds.length}</strong> selecionado{selectedIds.length > 1 ? "s" : ""}
+            </span>
+            <div className="bulk-actions-btns">
+              <button
+                type="button"
+                className="bulk-btn"
+                disabled={Boolean(bulkBusy)}
+                onClick={handleBulkAnalyze}
+              >
+                <Sparkles size={13} />
+                <span>{bulkBusy === "analyze" ? "Analisando…" : "Analisar com IA"}</span>
+              </button>
+              <button
+                type="button"
+                className="bulk-btn"
+                disabled={Boolean(bulkBusy)}
+                onClick={handleBulkVerifyWhatsapp}
+              >
+                <MessageCircle size={13} />
+                <span>{bulkBusy === "verify" ? "Verificando…" : "Verificar WhatsApp"}</span>
+              </button>
+              <button
+                type="button"
+                className="bulk-btn danger"
+                disabled={Boolean(bulkBusy)}
+                onClick={() => handleBulkStage("lost")}
+              >
+                <span>{bulkBusy === "stage" ? "Movendo…" : "Mover para Perdido"}</span>
+              </button>
+              <button
+                type="button"
+                className="bulk-btn subtle"
+                onClick={() => setSelectedIds([])}
+              >
+                <X size={13} />
+                <span>Limpar</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {viewMode === "kanban" ? (
           <KanbanBoard
             leads={sortedLeads}
@@ -633,6 +750,25 @@ export function PipelineView({
               <table>
                 <thead>
                   <tr>
+                    <th className="bulk-checkbox-th" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todos desta página"
+                        checked={
+                          paginatedLeads.length > 0 &&
+                          paginatedLeads.every((l) => selectedIds.includes(l.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            const pageIds = paginatedLeads.map((l) => l.id);
+                            setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                          } else {
+                            const pageSet = new Set(paginatedLeads.map((l) => l.id));
+                            setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+                          }
+                        }}
+                      />
+                    </th>
                     <th className="sortable-th" onClick={() => handleSort("name")}>
                       <div className="th-content">
                         <span>Empresa</span>
@@ -665,16 +801,25 @@ export function PipelineView({
                 <tbody>
                   {paginatedLeads.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="table-empty-cell">
+                      <td colSpan={8} className="table-empty-cell">
                         Nenhum lead encontrado com os filtros selecionados.
                       </td>
                     </tr>
                   ) : (
                     paginatedLeads.map((lead) => {
                       const waDirectUrl = buildLeadWhatsAppUrl(lead);
+                      const isChecked = selectedIds.includes(lead.id);
 
                       return (
-                        <tr key={lead.id} onClick={() => onSelectLead(lead)} className="lead-table-row">
+                        <tr key={lead.id} onClick={() => onSelectLead(lead)} className={`lead-table-row ${isChecked ? "row-selected" : ""}`}>
+                          <td className="bulk-checkbox-td" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Selecionar ${lead.name}`}
+                              checked={isChecked}
+                              onChange={() => toggleSelectLead(lead.id)}
+                            />
+                          </td>
                           <td>
                             <div className="company">
                               <span>{lead.name.slice(0, 2).toUpperCase()}</span>

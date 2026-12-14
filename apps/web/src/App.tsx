@@ -26,6 +26,7 @@ import {
   Flame,
   Globe,
   HelpCircle,
+  Inbox,
   Layers,
   LayoutDashboard,
   ListFilter,
@@ -66,9 +67,10 @@ import { DailyRoutineView } from "./views/DailyRoutineView";
 import { AnalyticsView } from "./views/AnalyticsView";
 import { PlaybookView } from "./views/PlaybookView";
 import { IntegrationsView } from "./views/IntegrationsView";
+import { InboxView } from "./views/InboxView";
 import type { DashboardData, Lead, Stage } from "./types";
 
-export type AppView = "pipeline" | "routine" | "analytics" | "playbook" | "integrations";
+export type AppView = "pipeline" | "inbox" | "routine" | "analytics" | "playbook" | "integrations";
 
 function AddLead({
   onClose,
@@ -488,6 +490,15 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`sidebar-nav-btn ${activeView === "inbox" ? "active" : ""}`}
+              onClick={() => setActiveView("inbox")}
+              title="Caixa de Respostas WhatsApp"
+            >
+              <Inbox size={18} />
+              {!sidebarCollapsed && <span>Respostas ({leads.filter((l) => l.stage === "replied").length})</span>}
+            </button>
+            <button
+              type="button"
               className={`sidebar-nav-btn ${activeView === "routine" ? "active" : ""}`}
               onClick={() => setActiveView("routine")}
               title="Rotina Diária & Radar de Nichos"
@@ -574,6 +585,7 @@ export function App() {
             <span className="eyebrow">{today}</span>
             <h1>
               {activeView === "pipeline" && "Seu radar comercial"}
+              {activeView === "inbox" && "Caixa de respostas"}
               {activeView === "routine" && "Rotina diária de prospecção"}
               {activeView === "analytics" && "Inteligência de conversão"}
               {activeView === "playbook" && "Playbook de abordagens comerciais"}
@@ -581,6 +593,7 @@ export function App() {
             </h1>
             <p>
               {activeView === "pipeline" && "Veja os sinais mais promissores e decida o próximo movimento."}
+              {activeView === "inbox" && "Atenda rapidamente os clientes que responderam no WhatsApp."}
               {activeView === "routine" && "Prospecção ativa nos 5 nichos principais da Baixada Santista com dados reais."}
               {activeView === "analytics" && "Acompanhe suas taxas de resposta, reuniões e fechamento por nicho."}
               {activeView === "playbook" && "Roteiros validados, perguntas de impacto e respostas a objeções no WhatsApp."}
@@ -708,9 +721,20 @@ export function App() {
             onViewModeChange={setPipelineViewMode}
             onSelectLead={setSelected}
             onUpdateStage={handleUpdateStage}
+            onBulkRefresh={() => {
+              void load();
+            }}
             onAnalyzeNext={analyzeNext}
             onOpenAddModal={() => setAddOpen(true)}
             onOpenBatchModal={() => setBatchOpen(true)}
+          />
+        )}
+
+        {activeView === "inbox" && (
+          <InboxView
+            leads={leads}
+            onSelectLead={setSelected}
+            onChanged={changed}
           />
         )}
 

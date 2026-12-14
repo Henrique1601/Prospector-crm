@@ -379,6 +379,29 @@ app.patch("/api/leads/:id/stage", async (req, res) => {
   res.json(lead);
 });
 
+app.post("/api/leads/bulk-stage", async (req, res) => {
+  const schema = z.object({
+    ids: z.array(z.string().min(1)).min(1).max(100),
+    stage: z.enum(stages)
+  });
+  const { ids, stage } = schema.parse(req.body);
+  const store = await readStore();
+  const idSet = new Set(ids);
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+
+  for (const lead of store.leads) {
+    if (idSet.has(lead.id)) {
+      lead.stage = stage;
+      lead.updatedAt = now;
+      updatedCount++;
+    }
+  }
+
+  await writeStore(store);
+  res.json({ success: true, updatedCount, stage });
+});
+
 app.get("/api/leads/export/csv", async (_req, res) => {
   const store = await readStore();
   const headers = [

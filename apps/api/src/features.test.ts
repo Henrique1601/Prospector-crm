@@ -103,4 +103,18 @@ describe("Novas funcionalidades de segurança, proposta e disparo", () => {
     expect(blockedRes.status).toBe(409);
     expect(blockedRes.body.message).toMatch(/opt-out/i);
   });
+
+  it("atualiza estágio de múltiplos leads em lote em /api/leads/bulk-stage", async () => {
+    const l1 = await request(app).post("/api/leads").send({ name: "Lote A", segment: "Teste", city: "Santos", state: "SP" });
+    const l2 = await request(app).post("/api/leads").send({ name: "Lote B", segment: "Teste", city: "Santos", state: "SP" });
+
+    const bulkRes = await request(app)
+      .post("/api/leads/bulk-stage")
+      .send({ ids: [l1.body.id, l2.body.id], stage: "lost" });
+
+    expect(bulkRes.status).toBe(200);
+    expect(bulkRes.body.success).toBe(true);
+    expect(bulkRes.body.updatedCount).toBe(2);
+    expect(bulkRes.body.stage).toBe("lost");
+  });
 });
