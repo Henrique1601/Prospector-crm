@@ -103,7 +103,7 @@ export function PipelineView({
   const [segmentFilter, setSegmentFilter] = useState<string>("all");
   const [presenceFilter, setPresenceFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
-  const [quickFilter, setQuickFilter] = useState<"all" | "no-site" | "with-whatsapp" | "no-whatsapp" | "today-followup" | "high-priority">("all");
+  const [quickFilter, setQuickFilter] = useState<"all" | "no-site" | "with-whatsapp" | "no-whatsapp" | "send-failed" | "today-followup" | "high-priority">("all");
   const [neighborhoodFilter, setNeighborhoodFilter] = useState<string>("all");
 
   // Ordenação
@@ -210,6 +210,9 @@ export function PipelineView({
       noSite: leads.filter((l) => l.siteStatus === "none" || !l.website || l.website.includes("wa.me")).length,
       withWhatsapp: leads.filter((l) => Boolean(l.hasWhatsapp)).length,
       noWhatsapp: leads.filter((l) => !l.hasWhatsapp).length,
+      sendFailed: leads.filter((l) =>
+        l.interactions?.some((i) => /envio cancelado|falha ao enviar|não possui whatsapp ativo|sem whatsapp ativo/i.test(i.content))
+      ).length,
       todayFollowup: todayFollowUps.length,
       highPriority: leads.filter((l) => ["high", "urgent"].includes(l.priority)).length
     };
@@ -258,6 +261,11 @@ export function PipelineView({
         if (!lead.hasWhatsapp) return false;
       } else if (quickFilter === "no-whatsapp") {
         if (lead.hasWhatsapp) return false;
+      } else if (quickFilter === "send-failed") {
+        const hasFail = lead.interactions?.some((i) =>
+          /envio cancelado|falha ao enviar|não possui whatsapp ativo|sem whatsapp ativo/i.test(i.content)
+        );
+        if (!hasFail) return false;
       } else if (quickFilter === "today-followup") {
         if (!lead.nextFollowUp || lead.nextFollowUp.slice(0, 10) > todayIsoStr) return false;
       } else if (quickFilter === "high-priority") {
@@ -487,6 +495,18 @@ export function PipelineView({
             >
               <span>Sem WhatsApp</span>
               <span className={`chip-count ${quickCounts.noWhatsapp > 0 ? "warning" : ""}`}>{quickCounts.noWhatsapp}</span>
+            </button>
+            <button
+              type="button"
+              className={`smart-chip ${quickFilter === "send-failed" ? "active" : ""}`}
+              onClick={() => {
+                setQuickFilter("send-failed");
+                setPage(1);
+              }}
+              title="Filtrar leads que tiveram falha ou cancelamento de envio nos workflows"
+            >
+              <span>Falha no Envio</span>
+              <span className={`chip-count ${quickCounts.sendFailed > 0 ? "warning" : ""}`}>{quickCounts.sendFailed}</span>
             </button>
             <button
               type="button"

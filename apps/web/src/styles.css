@@ -12827,3 +12827,15 @@ footer span {
     grid-template-columns: 1fr;
   }
 }
+
+/* Kanban Sem WhatsApp & Falha no Envio Pills */
+.kanban-pill.nowa {
+  background: rgba(234, 88, 12, 0.12);
+  color: #c2410c;
+}
+
+.kanban-pill.fail {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+  font-weight: 700;
+}

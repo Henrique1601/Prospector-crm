@@ -82,10 +82,24 @@ export function KanbanBoard({ leads, onSelectLead, onUpdateStage }: KanbanBoardP
                       </div>
 
                       <div className="kanban-card-meta">
-                        {lead.hasWhatsapp && (
+                        {lead.hasWhatsapp ? (
                           <span className="kanban-pill wa">
                             <MessageCircle size={10} />
                             <span>WhatsApp</span>
+                          </span>
+                        ) : (
+                          <span className="kanban-pill nowa">
+                            <span>Sem WhatsApp</span>
+                          </span>
+                        )}
+                        {lead.interactions?.some((i) =>
+                          /envio cancelado|falha ao enviar|não possui whatsapp ativo|sem whatsapp ativo/i.test(i.content)
+                        ) && (
+                          <span
+                            className="kanban-pill fail"
+                            title="Falha ou cancelamento de envio registrado pelos workflows"
+                          >
+                            <span>Falha no Envio</span>
                           </span>
                         )}
                         {!lead.website && (
