@@ -679,6 +679,10 @@
       "name": "Salvar Descobertas no Lead (CRM)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": true,
       "onError": "continueRegularOutput",
       "position": [
         4720,

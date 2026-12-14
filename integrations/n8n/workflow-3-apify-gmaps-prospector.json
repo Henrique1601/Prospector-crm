@@ -67,6 +67,7 @@
       "name": "Apify Google Maps Scraper",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "alwaysOutputData": true,
       "position": [
         620,
         300
@@ -74,7 +75,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all().map(item => item.json);\nconst segmentDefault = $('Definir Nicho & Parâmetros').item.json.segment || 'Geral';\nconst cityDefault = $('Definir Nicho & Parâmetros').item.json.city || 'Santos';\n\nconst validLeads = [];\n\nfor (const place of items) {\n  const name = place.title || place.name;\n  const phone = place.phoneUnformatted || place.phone || '';\n  const website = place.website || '';\n  const category = place.categoryName || segmentDefault;\n  const city = place.city || cityDefault;\n\n  // Prioriza estabelecimentos com contato para abordagem comercial\n  if (name && (phone || website)) {\n    validLeads.push({\n      json: {\n        empresa: name,\n        segmento: category,\n        cidade: city,\n        uf: 'SP',\n        telefone: phone,\n        website: website,\n        mapsUrl: place.url || '',\n        origem: 'Apify Google Maps (n8n)'\n      }\n    });\n  }\n}\n\nreturn validLeads;"
+        "jsCode": "const items = $input.all().map(item => item.json);\nconst segmentDefault = $('Definir Nicho & Parâmetros').item.json.segment || 'Geral';\nconst cityDefault = $('Definir Nicho & Parâmetros').item.json.city || 'Santos';\n\nconst validLeads = [];\nconst seenKeys = new Set();\n\nfor (const place of items) {\n  if (!place || place.error) continue;\n  const name = place.title || place.name;\n  const phone = place.phoneUnformatted || place.phone || '';\n  const website = place.website || '';\n  const category = place.categoryName || segmentDefault;\n  const city = place.city || cityDefault;\n\n  const digits = String(phone).replace(/\\D/g, '');\n  const dedupeKey = digits.length >= 8 ? digits.slice(-8) : String(name || '').toLowerCase().trim();\n  if (!name || (!phone && !website) || seenKeys.has(dedupeKey)) continue;\n  seenKeys.add(dedupeKey);\n\n  validLeads.push({\n    json: {\n      empresa: name,\n      segmento: category,\n      cidade: city,\n      uf: 'SP',\n      telefone: phone,\n      website: website,\n      mapsUrl: place.url || '',\n      origem: 'Apify Google Maps (n8n)'\n    }\n  });\n}\n\nreturn validLeads;"
       },
       "id": "node-normalize-leads",
       "name": "Normalizar Dados para Webhook CRM",
@@ -107,6 +108,9 @@
       "name": "Enviar para Webhook CRM (com IA)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "position": [
         1060,
         300
@@ -115,7 +119,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'principal' }}",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

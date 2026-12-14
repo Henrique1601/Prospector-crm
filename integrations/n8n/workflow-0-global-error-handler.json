@@ -1,0 +1,99 @@
+{
+  "name": "Prospector CRM - 00 - Alerta Global de Erros (WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-error-trigger",
+      "name": "Quando Qualquer Workflow Falhar",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json || {};\nconst wfName = err.workflow?.name || 'Workflow desconhecido';\nconst nodeName = err.execution?.lastNodeExecuted || 'Nó desconhecido';\nconst errorMsg = err.execution?.error?.message || err.message || 'Erro não especificado';\nconst execUrl = err.execution?.url || 'http://localhost:5678';\n\nconst text = `🚨 *ALERTA DE ERRO NO N8N — Prospector CRM*\\n\\n` +\n  `⚙️ *Workflow:* ${wfName}\\n` +\n  `📍 *Nó:* ${nodeName}\\n` +\n  `❌ *Erro:* ${String(errorMsg).slice(0, 300)}\\n\\n` +\n  `🔗 *Abrir Execução:* ${execUrl}`;\n\nreturn [{\n  json: {\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222',\n    text\n  }\n}];"
+      },
+      "id": "node-format-error",
+      "name": "Formatar Alerta de Erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.henriqueNumber, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "node-send-error-wa",
+      "name": "Enviar Alerta no WhatsApp (Evolution API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        660,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Quando Qualquer Workflow Falhar": {
+      "main": [
+        [
+          {
+            "node": "Formatar Alerta de Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Alerta de Erro": {
+      "main": [
+        [
+          {
+            "node": "Enviar Alerta no WhatsApp (Evolution API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "Prospector CRM"
+    },
+    {
+      "name": "Monitoramento"
+    }
+  ]
+}

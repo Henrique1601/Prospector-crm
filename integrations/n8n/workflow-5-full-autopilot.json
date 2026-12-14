@@ -43,6 +43,9 @@
       "name": "1. Buscar Novos Clientes & Analisar IA",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "position": [
         400,
         300
@@ -177,6 +180,8 @@
       "name": "3. Enviar WhatsApp (Evolution API)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
       "retryOnFail": false,
       "position": [
         1680,

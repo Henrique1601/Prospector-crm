@@ -88,7 +88,11 @@ Nenhum robô no n8n dispara mensagens frias de venda ou propostas sem que Henriq
 ---
 
 ## 🛡️ Padrões de Confiabilidade & Correções Aplicadas
-- **Busca de Telefone Tolerante ao 9º Dígito (`GET /api/leads?phone=...`):** compara também pelos últimos 8 dígitos (`endsWith(last8Param)`) para casar números com/sem DDI `55` e com/sem o 9º dígito.
+- **Workflow `00` — Alerta Global de Erros (`integrations/n8n/workflow-0-global-error-handler.json`):** `Error Trigger` que notifica Henrique no WhatsApp sempre que qualquer workflow falhar.
+- **Resiliência HTTP (`retryOnFail: true` 3x + `alwaysOutputData: true`):** aplicada em todos os workflows (`01` a `08`) contra *cold-starts* da API Vercel/Neon e retornos vazios do Apify.
+- **Instância Padronizada:** fallback unificado para `EVOLUTION_INSTANCE || 'Principal'` em todos os fluxos.
+- **Anti-Duplicidade & Opt-out (`workflow-2`, `workflow-3`, `workflow-4`):** deduplicação de `messageId` via static data no webhook (evita alertas repetidos em retries), detecção automática de opt-out (`parar`, `não tenho interesse` → estágio `lost`) e dedupe por últimos 8 dígitos.
+- **Busca de Telefone Tolerante ao 9º Dígito (`GET /api/leads?phone=...` e `workflow-6`):** compara também pelos últimos 8 dígitos (`endsWith(last8Param)`) e calcula `altRemoteJid` no Radar de Respostas.
 - **Webhook Evolution v2 (`workflow-2`):** suporte a payload em array, extração de número real em `@lid` via `remoteJidAlt` / `sender` e registro de áudios/mídias sem legenda (`[Áudio recebido no WhatsApp]`) para não perder nenhuma resposta.
 - **Prevenção de Paradas Silenciosas:** `alwaysOutputData: true` nos nós HTTP do Sub-workflow `07` e guarda de `leadName` vazio.
 - **Docker Compose (`integrations/n8n/docker-compose.evolution.yml`):** expõe `APIFY_API_TOKEN` e `N8N_DEEP_ENRICH_WORKFLOW_ID` para o container `prospector-n8n`.

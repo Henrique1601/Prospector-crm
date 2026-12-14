@@ -39,6 +39,10 @@
       "name": "1. Buscar Leads Contatados no CRM",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "position": [
         400,
         300
@@ -46,7 +50,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.all().map(i => i.json);\nconst leads = Array.isArray(raw[0]) ? raw[0] : raw;\n\nconst out = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || lead.stage !== 'contacted') continue;\n  const digits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (digits.length < 10) continue;\n  const formatted = digits.startsWith('55') ? digits : `55${digits}`;\n  const remoteJid = `${formatted}@s.whatsapp.net`;\n  const daysSinceUpdate = Math.max(0, Math.floor((Date.now() - Date.parse(lead.updatedAt || lead.createdAt || new Date().toISOString())) / 86400000));\n  out.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      remoteJid,\n      daysSinceUpdate\n    }\n  });\n}\nreturn out;"
+        "jsCode": "const raw = $input.all().map(i => i.json);\nconst leads = Array.isArray(raw[0]) ? raw[0] : raw;\n\nconst out = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || lead.stage !== 'contacted') continue;\n  const digits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (digits.length < 10) continue;\n  const formatted = digits.startsWith('55') ? digits : `55${digits}`;\n  const remoteJid = `${formatted}@s.whatsapp.net`;\n  let altFormatted = formatted;\n  if (formatted.length === 13 && formatted.startsWith('55') && formatted[4] === '9') {\n    altFormatted = formatted.slice(0, 4) + formatted.slice(5);\n  } else if (formatted.length === 12 && formatted.startsWith('55')) {\n    altFormatted = formatted.slice(0, 4) + '9' + formatted.slice(4);\n  }\n  const altRemoteJid = `${altFormatted}@s.whatsapp.net`;\n  const daysSinceUpdate = Math.max(0, Math.floor((Date.now() - Date.parse(lead.updatedAt || lead.createdAt || new Date().toISOString())) / 86400000));\n  out.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      remoteJid,\n      altRemoteJid,\n      daysSinceUpdate\n    }\n  });\n}\nreturn out;"
       },
       "id": "node-prep-check",
       "name": "2. Preparar JIDs para Leitura",
@@ -96,6 +100,7 @@
       "name": "3. Ler Mensagens na Evolution API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "alwaysOutputData": true,
       "onError": "continueRegularOutput",
       "position": [
         1060,
