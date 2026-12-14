@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input = $input.first().json || {};\nconst originalDigits = String(input.recipientNumber || input.phone || '').replace(/\\D/g, '');\nconst cleanInsta = (val) => {\n  if (!val) return '';\n  const s = String(val).trim().replace(/^@/, '');\n  const m = s.match(/instagram\\.com\\/([a-zA-Z0-9_.]+)/i);\n  const handle = m ? m[1] : s.split(/[\\/?#\\s]/)[0];\n  if (!handle || ['p', 'reel', 'reels', 'explore', 'stories', 'tv'].includes(handle.toLowerCase())) return '';\n  return handle;\n};\n\nconst leadName = String(input.leadName || input.name || input.empresa || '').trim();\nif (!leadName) {\n  return [{\n    json: {\n      leadId: input.leadId || '',\n      found: false,\n      jid: '',\n      foundNumber: '',\n      discoverySource: '',\n      website: '',\n      instagram: '',\n      checkedSources: [],\n      hasCrmPatch: false,\n      crmPatch: {},\n      summary: '[Pesquisa Profunda n8n] leadName vazio. Para testar o Workflow 07 sozinho, clique no nó Trigger e informe leadName e city (ou rode pelo Workflow 05).'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    leadId: input.leadId || '',\n    leadName,\n    city: String(input.city || input.cidade || 'Santos').trim(),\n    website: String(input.website || '').trim(),\n    instagram: cleanInsta(input.instagram),\n    originalNumber: originalDigits,\n    checkedSources: ['Evolution API (original)'],\n    candidateNumbers: []\n  }\n}];"
+        "jsCode": "const input = $input.first().json || {};\nconst originalDigits = String(input.recipientNumber || input.phone || '').replace(/\\D/g, '');\nconst cleanInsta = (val) => {\n  if (!val) return '';\n  const s = String(val).trim().replace(/^@/, '');\n  const m = s.match(/instagram\\.com\\/([a-zA-Z0-9_.]+)/i);\n  const handle = m ? m[1] : s.split(/[\\/?#\\s]/)[0];\n  if (!handle || ['p', 'reel', 'reels', 'explore', 'stories', 'tv'].includes(handle.toLowerCase())) return '';\n  return handle;\n};\n\nconst leadName = String(input.leadName || input.name || input.empresa || '').trim();\nif (!leadName) {\n  return [{\n    json: {\n      leadId: input.leadId || '',\n      found: false,\n      jid: '',\n      foundNumber: '',\n      discoverySource: '',\n      website: '',\n      instagram: '',\n      checkedSources: [],\n      hasCrmPatch: false,\n      crmPatch: {},\n      summary: '[Pesquisa Profunda n8n] leadName vazio. Para testar o Workflow 07 sozinho, clique no nó Trigger e informe leadName e city (ou rode pelo Workflow 05).'\n    }\n  }];\n}\n\nconst candidateNumbers = [];\nif (originalDigits.length === 13 && originalDigits.startsWith('55') && originalDigits[4] === '9') {\n  candidateNumbers.push(originalDigits.slice(0, 4) + originalDigits.slice(5));\n} else if (originalDigits.length === 12 && originalDigits.startsWith('55')) {\n  candidateNumbers.push(originalDigits.slice(0, 4) + '9' + originalDigits.slice(4));\n}\n\nreturn [{\n  json: {\n    leadId: input.leadId || '',\n    leadName,\n    city: String(input.city || input.cidade || 'Santos').trim(),\n    website: String(input.website || '').trim(),\n    instagram: cleanInsta(input.instagram),\n    originalNumber: originalDigits,\n    checkedSources: ['Evolution API (original)'],\n    candidateNumbers\n  }\n}];"
       },
       "id": "node-init-ctx",
       "name": "Inicializar Contexto de Pesquisa",
@@ -55,6 +55,38 @@
       "position": [
         450,
         300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-crm-has-website",
+              "leftValue": "={{ Boolean($json.website && $json.website.startsWith('http')) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-crm-website",
+      "name": "Ja Tem Website no CRM?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        520,
+        180
       ]
     },
     {
@@ -168,7 +200,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Extrair Telefones e Site do Maps').first().json;\nconst item = $input.first()?.json || {};\nconst html = typeof item.data === 'string' ? item.data : (typeof item.body === 'string' ? item.body : JSON.stringify(item));\n\nconst normalizeBr = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst candidates = new Set(ctx.candidateNumbers || []);\nconst waMatches = html.matchAll(/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/send\\?phone=|whatsapp:\\/\\/send\\?phone=|tel:)([+\\d\\s().-]{10,20})/gi);\nfor (const m of waMatches) {\n  const n = normalizeBr(m[1]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nconst brPhoneMatches = html.matchAll(/(?:\\(?\\d{2}\\)?\\s?(?:9\\d{4}|[2-5]\\d{3})[-\\s]?\\d{4})/g);\nfor (const m of brPhoneMatches) {\n  const n = normalizeBr(m[0]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nlet instagram = ctx.instagram || '';\nif (!instagram) {\n  const igMatches = html.matchAll(/instagram\\.com\\/([a-zA-Z0-9_.]{2,30})/gi);\n  for (const m of igMatches) {\n    const h = m[1];\n    if (!['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts', 'share'].includes(h.toLowerCase())) {\n      instagram = h;\n      break;\n    }\n  }\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    instagram,\n    checkedSources: [...(ctx.checkedSources || []), 'Site Oficial'],\n    candidateNumbers: Array.from(candidates)\n  }\n}];"
+        "jsCode": "let ctx;\ntry {\n  ctx = $('Extrair Telefones e Site do Maps').first().json;\n} catch {\n  ctx = $('Inicializar Contexto de Pesquisa').first().json;\n}\nconst item = $input.first()?.json || {};\nconst html = typeof item.data === 'string' ? item.data : (typeof item.body === 'string' ? item.body : JSON.stringify(item));\n\nconst normalizeBr = (raw) => {\n  let d = String(raw || '').replace(/\\D/g, '');\n  if (d.startsWith('0')) d = d.slice(1);\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if (d.length < 12 || d.length > 13) return '';\n  return d;\n};\n\nconst candidates = new Set(ctx.candidateNumbers || []);\nconst waMatches = html.matchAll(/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/send\\?phone=|whatsapp:\\/\\/send\\?phone=|tel:)([+\\d\\s().-]{10,20})/gi);\nfor (const m of waMatches) {\n  const n = normalizeBr(m[1]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nconst brPhoneMatches = html.matchAll(/(?:\\(?\\d{2}\\)?\\s?(?:9\\d{4}|[2-5]\\d{3})[-\\s]?\\d{4})/g);\nfor (const m of brPhoneMatches) {\n  const n = normalizeBr(m[0]);\n  if (n && n !== ctx.originalNumber) candidates.add(n);\n}\n\nlet instagram = ctx.instagram || '';\nif (!instagram) {\n  const igMatches = html.matchAll(/instagram\\.com\\/([a-zA-Z0-9_.]{2,30})/gi);\n  for (const m of igMatches) {\n    const h = m[1];\n    if (!['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'accounts', 'share'].includes(h.toLowerCase())) {\n      instagram = h;\n      break;\n    }\n  }\n}\n\nreturn [{\n  json: {\n    ...ctx,\n    instagram,\n    checkedSources: [...(ctx.checkedSources || []), 'Site Oficial'],\n    candidateNumbers: Array.from(candidates)\n  }\n}];"
       },
       "id": "node-parse-website",
       "name": "Extrair WhatsApp e Insta do Site",
@@ -730,7 +762,7 @@
       "main": [
         [
           {
-            "node": "1. Buscar no Google Maps (Apify)",
+            "node": "Ja Tem Website no CRM?",
             "type": "main",
             "index": 0
           }
@@ -738,6 +770,24 @@
         [
           {
             "node": "Retornar para Workflow Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ja Tem Website no CRM?": {
+      "main": [
+        [
+          {
+            "node": "2. Ler Site Oficial",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "1. Buscar no Google Maps (Apify)",
             "type": "main",
             "index": 0
           }
@@ -1066,7 +1116,8 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "LoapTxUbu80BrqUo"
   },
   "tags": [
     {

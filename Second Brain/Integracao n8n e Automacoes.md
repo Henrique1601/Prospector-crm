@@ -92,8 +92,12 @@ Nenhum robô no n8n dispara mensagens frias de venda ou propostas sem que Henriq
 ---
 
 ## 🛡️ Padrões de Confiabilidade & Correções Aplicadas
-- **Workflow `00` — Alerta Global de Erros (`integrations/n8n/workflow-0-global-error-handler.json`):** `Error Trigger` que notifica Henrique no WhatsApp sempre que qualquer workflow falhar.
-- **Resiliência HTTP (`retryOnFail: true` 3x + `alwaysOutputData: true`):** aplicada em todos os workflows (`01` a `08`) contra *cold-starts* da API Vercel/Neon e retornos vazios do Apify.
+- **Workflow `00` — Alerta Global de Erros (`integrations/n8n/workflow-0-global-error-handler.json`):** `Error Trigger` (`LoapTxUbu80BrqUo`) conectado em `settings.errorWorkflow` de todos os fluxos `01`–`09`.
+- **Trava de Horário Comercial (`04`, `05`, `08`):** bloqueia disparos fora de seg–sex `08:00–18:59` (`America/Sao_Paulo`), com override opcional via `ALLOW_AFTER_HOURS=true`.
+- **Economia de Apify no `07`:** testa variação de 9º dígito do número original e lê primeiro o `website` já salvo no CRM antes de acionar o Apify Google Maps.
+- **Transcrição de Áudio no `02`:** quando chega `audioMessage` e `GEMINI_API_KEY` está configurada, baixa o áudio na Evolution API (`/chat/getBase64FromMediaMessage`) e transcreve via `gemini-2.5-flash` antes de salvar e alertar.
+- **Cadência de 2º Toque no `06`:** destaca leads sem resposta há `3+` dias com sugestão pronta de *bump* no relatório.
+- **Resiliência HTTP (`retryOnFail: true` 3x + `alwaysOutputData: true`):** aplicada em todos os workflows (`01` a `09`) contra *cold-starts* da API Vercel/Neon e retornos vazios do Apify.
 - **Instância Padronizada:** fallback unificado para `EVOLUTION_INSTANCE || 'Principal'` em todos os fluxos.
 - **Anti-Duplicidade & Opt-out (`workflow-2`, `workflow-3`, `workflow-4`):** deduplicação de `messageId` via static data no webhook (evita alertas repetidos em retries), detecção automática de opt-out (`parar`, `não tenho interesse` → estágio `lost`) e dedupe por últimos 8 dígitos.
 - **Busca de Telefone Tolerante ao 9º Dígito (`GET /api/leads?phone=...` e `workflow-6`):** compara também pelos últimos 8 dígitos (`endsWith(last8Param)`) e calcula `altRemoteJid` no Radar de Respostas.

@@ -208,7 +208,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all().map(i => i.json);\nconst yesList = [];\nconst noList = [];\n\nfor (const item of items) {\n  if (item.replied === true) {\n    yesList.push(`• *${item.leadName}* (${item.city}): \"${String(item.replyText || '').slice(0, 80)}\"`);\n  } else if (item.leadName) {\n    noList.push(`• *${item.leadName}* (${item.city}) — sem resposta há ${item.daysSinceUpdate ?? 0}d`);\n  }\n}\n\nlet reportText = `📊 *Radar de Respostas (Sim vs Não) — Prospector CRM*\\n\\n`;\nreportText += `✅ *Responderam (SIM): ${yesList.length}*\\n`;\nreportText += yesList.length ? yesList.join('\\n') + '\\n\\n' : 'Nenhuma nova resposta nesta varredura.\\n\\n';\nreportText += `⏳ *Aguardando Resposta (NÃO): ${noList.length}*\\n`;\nreportText += noList.length ? noList.slice(0, 10).join('\\n') + '\\n\\n' : 'Todos os contatos respondidos!\\n\\n';\nreportText += `👉 Acesse o CRM: ${$env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app'}`;\n\nreturn [{\n  json: {\n    yesCount: yesList.length,\n    noCount: noList.length,\n    summary: `Radar de Respostas: ${yesList.length} responderam (SIM), ${noList.length} aguardando (NÃO).`,\n    details: [...yesList, ...noList].slice(0, 10),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst yesList = [];\nconst noList = [];\nconst bumpList = [];\n\nfor (const item of items) {\n  if (item.replied === true) {\n    yesList.push(`• *${item.leadName}* (${item.city}): \"${String(item.replyText || '').slice(0, 80)}\"`);\n  } else if (item.leadName) {\n    const days = item.daysSinceUpdate ?? 0;\n    noList.push(`• *${item.leadName}* (${item.city}) — sem resposta há ${days}d`);\n    if (days >= 3) {\n      bumpList.push(`• *${item.leadName}* (${item.city}, ${days}d) → Sugestão: \"Oi equipe da ${item.leadName}, conseguiram dar uma olhada na prévia?\"`);\n    }\n  }\n}\n\nlet reportText = `📊 *Radar de Respostas (Sim vs Não) — Prospector CRM*\\n\\n`;\nreportText += `✅ *Responderam (SIM): ${yesList.length}*\\n`;\nreportText += yesList.length ? yesList.join('\\n') + '\\n\\n' : 'Nenhuma nova resposta nesta varredura.\\n\\n';\nreportText += `⏳ *Aguardando Resposta (NÃO): ${noList.length}*\\n`;\nreportText += noList.length ? noList.slice(0, 10).join('\\n') + '\\n\\n' : 'Todos os contatos respondidos!\\n\\n';\nif (bumpList.length > 0) {\n  reportText += `🔔 *Cadência 2º Toque (3+ dias sem resposta): ${bumpList.length}*\\n${bumpList.slice(0, 5).join('\\n')}\\n\\n`;\n}\nreportText += `👉 Acesse o CRM: ${$env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app'}`;\n\nreturn [{\n  json: {\n    yesCount: yesList.length,\n    noCount: noList.length,\n    bumpCount: bumpList.length,\n    summary: `Radar de Respostas: ${yesList.length} responderam (SIM), ${noList.length} aguardando (NÃO), ${bumpList.length} para 2º toque.`,\n    details: [...yesList, ...bumpList, ...noList].slice(0, 10),\n    reportText,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222'\n  }\n}];"
       },
       "id": "node-summary-replies",
       "name": "5. Consolidar Sim vs Nao",
@@ -417,7 +417,8 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "LoapTxUbu80BrqUo"
   },
   "versionId": "prospector-wf-06-v1",
   "meta": {

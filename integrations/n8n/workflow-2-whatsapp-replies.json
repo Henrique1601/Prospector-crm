@@ -19,7 +19,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const rawInput = $input.first().json;\nconst body = rawInput.body || rawInput;\n\n// Suporte para payload direto, aninhado ou em array da Evolution API\nconst rawData = body.data || body;\nconst data = Array.isArray(rawData) ? rawData[0] : rawData;\nif (!data) return [];\n\nconst key = data.key || {};\nconst message = data.message || {};\n\n// 1. Ignorar mensagens enviadas por nós mesmos\nif (key.fromMe === true) {\n  return [];\n}\n\n// 2. Deduplicação de messageId (evita alerta duplicado em retries da Evolution API)\nconst msgId = key.id || '';\nif (msgId) {\n  const staticData = $getWorkflowStaticData('global');\n  const recentIds = Array.isArray(staticData.recentMessageIds) ? staticData.recentMessageIds : [];\n  if (recentIds.includes(msgId)) {\n    return [];\n  }\n  recentIds.push(msgId);\n  staticData.recentMessageIds = recentIds.slice(-200);\n}\n\n// 3. Ignorar grupos e status\nconst rawJid = key.remoteJid || '';\nif (!rawJid || rawJid.includes('@g.us') || rawJid.includes('status@broadcast')) {\n  return [];\n}\n\n// 4. Suporte a @lid da Evolution API v2 (usa remoteJidAlt quando disponível)\nconst effectiveJid = (rawJid.includes('@lid') && (key.remoteJidAlt || data.sender)) ? (key.remoteJidAlt || data.sender) : rawJid;\nconst rawNumber = String(effectiveJid).split('@')[0] || '';\nconst senderPhone = rawNumber.replace(/\\D/g, '');\nif (senderPhone.length < 8) return [];\n\n// 5. Extrair texto da mensagem (ou identificar áudio/mídia para não perder resposta)\nlet messageText =\n  message.conversation ||\n  message.extendedTextMessage?.text ||\n  message.imageMessage?.caption ||\n  message.videoMessage?.caption ||\n  message.buttonsResponseMessage?.selectedDisplayText ||\n  message.listResponseMessage?.title ||\n  '';\n\nif (!messageText || messageText.trim() === '') {\n  if (message.audioMessage) messageText = '[Áudio recebido no WhatsApp]';\n  else if (message.imageMessage) messageText = '[Imagem recebida no WhatsApp]';\n  else if (message.videoMessage) messageText = '[Vídeo recebido no WhatsApp]';\n  else if (message.documentMessage) messageText = '[Documento recebido no WhatsApp]';\n  else if (message.stickerMessage) messageText = '[Figurinha recebida no WhatsApp]';\n  else return [];\n}\n\nconst normalizedLower = messageText.trim().toLowerCase();\nconst isOptOut = /\\b(parar|pare|sair|remover|descadastrar|nao tenho interesse|não tenho interesse|stop)\\b/i.test(normalizedLower);\nconst targetStage = isOptOut ? 'lost' : 'replied';\n\nconst pushName = data.pushName || 'Contato';\n\nreturn [{\n  json: {\n    messageId: msgId,\n    senderPhone,\n    messageText: messageText.trim(),\n    pushName,\n    remoteJid: effectiveJid,\n    isOptOut,\n    targetStage,\n    timestamp: new Date().toISOString()\n  }\n}];"
+        "jsCode": "const rawInput = $input.first().json;\nconst body = rawInput.body || rawInput;\n\n// Suporte para payload direto, aninhado ou em array da Evolution API\nconst rawData = body.data || body;\nconst data = Array.isArray(rawData) ? rawData[0] : rawData;\nif (!data) return [];\n\nconst key = data.key || {};\nconst message = data.message || {};\n\n// 1. Ignorar mensagens enviadas por nós mesmos\nif (key.fromMe === true) {\n  return [];\n}\n\n// 2. Deduplicação de messageId (evita alerta duplicado em retries da Evolution API)\nconst msgId = key.id || '';\nif (msgId) {\n  const staticData = $getWorkflowStaticData('global');\n  const recentIds = Array.isArray(staticData.recentMessageIds) ? staticData.recentMessageIds : [];\n  if (recentIds.includes(msgId)) {\n    return [];\n  }\n  recentIds.push(msgId);\n  staticData.recentMessageIds = recentIds.slice(-200);\n}\n\n// 3. Ignorar grupos e status\nconst rawJid = key.remoteJid || '';\nif (!rawJid || rawJid.includes('@g.us') || rawJid.includes('status@broadcast')) {\n  return [];\n}\n\n// 4. Suporte a @lid da Evolution API v2 (usa remoteJidAlt quando disponível)\nconst effectiveJid = (rawJid.includes('@lid') && (key.remoteJidAlt || data.sender)) ? (key.remoteJidAlt || data.sender) : rawJid;\nconst rawNumber = String(effectiveJid).split('@')[0] || '';\nconst senderPhone = rawNumber.replace(/\\D/g, '');\nif (senderPhone.length < 8) return [];\n\n// 5. Extrair texto da mensagem (ou identificar áudio/mídia para não perder resposta)\nlet messageText =\n  message.conversation ||\n  message.extendedTextMessage?.text ||\n  message.imageMessage?.caption ||\n  message.videoMessage?.caption ||\n  message.buttonsResponseMessage?.selectedDisplayText ||\n  message.listResponseMessage?.title ||\n  '';\n\nif (!messageText || messageText.trim() === '') {\n  if (message.audioMessage) messageText = '[Áudio recebido no WhatsApp]';\n  else if (message.imageMessage) messageText = '[Imagem recebida no WhatsApp]';\n  else if (message.videoMessage) messageText = '[Vídeo recebido no WhatsApp]';\n  else if (message.documentMessage) messageText = '[Documento recebido no WhatsApp]';\n  else if (message.stickerMessage) messageText = '[Figurinha recebida no WhatsApp]';\n  else return [];\n}\n\nconst isAudio = Boolean(message.audioMessage);\nconst normalizedLower = messageText.trim().toLowerCase();\nconst isOptOut = /\\b(parar|pare|sair|remover|descadastrar|nao tenho interesse|não tenho interesse|stop)\\b/i.test(normalizedLower);\nconst targetStage = isOptOut ? 'lost' : 'replied';\n\nconst pushName = data.pushName || 'Contato';\n\nreturn [{\n  json: {\n    messageId: msgId,\n    senderPhone,\n    messageText: messageText.trim(),\n    isAudio,\n    pushName,\n    remoteJid: effectiveJid,\n    isOptOut,\n    targetStage,\n    timestamp: new Date().toISOString()\n  }\n}];"
       },
       "id": "node-filter-evolution",
       "name": "Filtrar Evento Evolution",
@@ -89,6 +89,130 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-audio-gemini",
+              "leftValue": "={{ Boolean($('Filtrar Evento Evolution').item.json.isAudio && $env.GEMINI_API_KEY) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if-audio-gemini",
+      "name": "Eh Audio com Gemini?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/getBase64FromMediaMessage/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: { key: { id: $('Filtrar Evento Evolution').item.json.messageId, remoteJid: $('Filtrar Evento Evolution').item.json.remoteJid, fromMe: false } } }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-download-audio",
+      "name": "Baixar Audio (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1180,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Transcreva este áudio de WhatsApp em português de forma fiel e direta, sem comentários extras.' }, { inlineData: { mimeType: $json.mimetype || 'audio/ogg; codecs=opus', data: $json.base64 || '' } }] }] }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "node-transcribe-gemini",
+      "name": "Transcrever Audio (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1380,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json || {};\nconst transcribedText = res.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';\nreturn [{ json: { transcribedText } }];"
+      },
+      "id": "node-extract-transcript",
+      "name": "Extrair Transcricao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $('Filtrar Evento Evolution').item.json;\nlet finalMessageText = evt.messageText;\ntry {\n  const t = $('Extrair Transcricao').first().json.transcribedText;\n  if (t) finalMessageText = `🎙️ [Áudio transcrito]: \"${t}\"`;\n} catch {}\nconst leadRaw = $('Buscar Lead no CRM por Telefone').first().json;\nconst lead = Array.isArray(leadRaw) ? leadRaw[0] : leadRaw;\nreturn [{ json: { ...lead, finalMessageText } }];"
+      },
+      "id": "node-prep-final-msg",
+      "name": "Preparar Mensagem Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        220
+      ]
+    },
+    {
+      "parameters": {
         "method": "PATCH",
         "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ Array.isArray($json) ? $json[0].id : $json.id }}/stage",
         "sendHeaders": true,
@@ -129,7 +253,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"type\": \"whatsapp\",\n  \"content\": {{ JSON.stringify(($('Filtrar Evento Evolution').item.json.isOptOut ? '[Opt-out WhatsApp] ' : '') + \"Cliente respondeu no WhatsApp: \\\"\" + $('Filtrar Evento Evolution').item.json.messageText + \"\\\"\") }}\n}",
+        "jsonBody": "={\n  \"type\": \"whatsapp\",\n  \"content\": {{ JSON.stringify(($('Filtrar Evento Evolution').item.json.isOptOut ? '[Opt-out WhatsApp] ' : '') + \"Cliente respondeu no WhatsApp: \\\"\" + $('Preparar Mensagem Final').first().json.finalMessageText + \"\\\"\") }}\n}",
         "options": {}
       },
       "id": "node-add-interaction",
@@ -160,7 +284,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* \" + $json.name + \"\\n📍 *Cidade:* \" + ($json.city || 'Santos') + \" (\" + ($json.segment || 'Geral') + \")\\n📞 *Telefone:* \" + ($json.phone || '') + \"\\n\\n💬 *Mensagem do Cliente:*\\n\\\"\" + $('Filtrar Evento Evolution').item.json.messageText + \"\\\"\\n\\n⚡ *Status:* Card movido para 'Respondeu' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção e fechar a reunião:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app') + \"/?lead=\" + $json.id) }}\n}",
+        "jsonBody": "={\n  \"number\": \"{{ $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222' }}\",\n  \"text\": {{ JSON.stringify(\"🔔 *RESPOSTA RECEBIDA NO WHATSAPP!*\\n\\n🏢 *Empresa:* \" + $json.name + \"\\n📍 *Cidade:* \" + ($json.city || 'Santos') + \" (\" + ($json.segment || 'Geral') + \")\\n📞 *Telefone:* \" + ($json.phone || '') + \"\\n\\n💬 *Mensagem do Cliente:*\\n\\\"\" + $('Preparar Mensagem Final').first().json.finalMessageText + \"\\\"\\n\\n⚡ *Status:* Card movido para '\" + ($('Filtrar Evento Evolution').item.json.targetStage || 'replied') + \"' automaticamente!\\n👉 *Abra o CRM para ver o roteiro de objeção e fechar a reunião:*\\n\" + ($env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app') + \"/?lead=\" + $json.id) }}\n}",
         "options": {}
       },
       "id": "node-alert-henrique",
@@ -211,6 +335,68 @@
       "main": [
         [
           {
+            "node": "Eh Audio com Gemini?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eh Audio com Gemini?": {
+      "main": [
+        [
+          {
+            "node": "Baixar Audio (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Mensagem Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar Audio (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Transcrever Audio (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcrever Audio (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Extrair Transcricao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Transcricao": {
+      "main": [
+        [
+          {
+            "node": "Preparar Mensagem Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Mensagem Final": {
+      "main": [
+        [
+          {
             "node": "Atualizar Estágio para 'replied'",
             "type": "main",
             "index": 0
@@ -243,7 +429,8 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "LoapTxUbu80BrqUo"
   },
   "versionId": "1.0.0",
   "meta": {
