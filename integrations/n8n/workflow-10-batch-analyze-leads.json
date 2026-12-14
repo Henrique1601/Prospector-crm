@@ -1,0 +1,257 @@
+{
+  "name": "Prospector CRM - 10 - Analisar Todos os Leads em Lote (IA)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-batch-analyze-trigger",
+      "name": "Executar Analise em Lote",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "stage",
+              "value": "new"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-batch-get-new",
+      "name": "1. Buscar Leads Pendentes (stage=new)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.all().map(i => i.json);\nconst leads = Array.isArray(raw[0]) ? raw[0] : raw;\nconst maxItems = Number($env.BATCH_ANALYZE_LIMIT || 50);\n\nconst queue = [];\nfor (const lead of leads) {\n  if (!lead || !lead.id || lead.stage !== 'new') continue;\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name || 'Empresa',\n      city: lead.city || 'Santos'\n    }\n  });\n  if (queue.length >= maxItems) break;\n}\n\nreturn queue;"
+      },
+      "id": "node-batch-filter",
+      "name": "2. Montar Fila de Analise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "node-batch-loop",
+      "name": "Loop de 1 em 1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        840,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "node-batch-wait",
+      "name": "Aguardar 1s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1060,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/leads/{{ $json.leadId }}/analyze",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-batch-analyze-one",
+      "name": "3. Analisar Lead com IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [
+        1280,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(Boolean);\nlet okCount = 0;\nlet errCount = 0;\nconst topLeads = [];\n\nfor (const item of items) {\n  if (item.id && item.score !== undefined) {\n    okCount++;\n    topLeads.push({ name: item.name, score: item.score, city: item.city || 'Santos' });\n  } else {\n    errCount++;\n  }\n}\n\ntopLeads.sort((a, b) => b.score - a.score);\nconst topLines = topLeads.slice(0, 8).map(l => `• *${l.name}* (${l.city}) — Score ${l.score}/100`);\n\nlet text = `🧠 *Análise em Lote Concluída — Prospector CRM*\\n\\n`;\ntext += `✅ *Analisados com IA:* ${okCount}\\n`;\nif (errCount > 0) text += `⚠️ *Falhas:* ${errCount}\\n`;\nif (topLines.length > 0) {\n  text += `\\n🔥 *Melhores Scores desta rodada:*\\n${topLines.join('\\n')}\\n`;\n}\ntext += `\\n👉 Acesse o CRM: ${$env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app'}`;\n\nreturn [{\n  json: {\n    okCount,\n    errCount,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222',\n    text\n  }\n}];"
+      },
+      "id": "node-batch-report",
+      "name": "4. Gerar Resumo da Analise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.henriqueNumber, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "node-batch-notify",
+      "name": "5. Notificar Henrique no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Executar Analise em Lote": {
+      "main": [
+        [
+          {
+            "node": "1. Buscar Leads Pendentes (stage=new)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Buscar Leads Pendentes (stage=new)": {
+      "main": [
+        [
+          {
+            "node": "2. Montar Fila de Analise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Montar Fila de Analise": {
+      "main": [
+        [
+          {
+            "node": "Loop de 1 em 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop de 1 em 1": {
+      "main": [
+        [
+          {
+            "node": "4. Gerar Resumo da Analise",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar 1s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar 1s": {
+      "main": [
+        [
+          {
+            "node": "3. Analisar Lead com IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Analisar Lead com IA": {
+      "main": [
+        [
+          {
+            "node": "Loop de 1 em 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Gerar Resumo da Analise": {
+      "main": [
+        [
+          {
+            "node": "5. Notificar Henrique no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LoapTxUbu80BrqUo"
+  },
+  "tags": [
+    {
+      "name": "Prospector CRM"
+    },
+    {
+      "name": "Qualificação IA"
+    }
+  ]
+}

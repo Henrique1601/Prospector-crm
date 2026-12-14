@@ -89,6 +89,14 @@ Nenhum robô no n8n dispara mensagens frias de venda ou propostas sem que Henriq
 - **Arquivo:** `integrations/n8n/workflow-9-reprocess-no-whatsapp.json`
 - **Funcionamento:** Execução manual sob demanda que busca `GET /api/leads`, filtra leads sem WhatsApp/link (`!hasWhatsapp || !whatsappUrl`), aciona o Sub-workflow `07` em lote (até `REPROCESS_LIMIT`, padrão `25`) e envia no WhatsApp de Henrique o resumo dos links `https://wa.me/...` gerados.
 
+### 10. Analisar Todos os Leads em Lote (IA)
+- **Arquivo:** `integrations/n8n/workflow-10-batch-analyze-leads.json`
+- **Funcionamento:** Execução manual sob demanda que busca leads pendentes (`stage=new`, até `BATCH_ANALYZE_LIMIT || 50`), dispara `POST /api/leads/:id/analyze` um a um com pausa de 1s e envia no WhatsApp de Henrique o ranking dos melhores scores.
+
+### 11. Procurar Novos Clientes (Sem Disparar WhatsApp)
+- **Arquivo:** `integrations/n8n/workflow-11-discover-clients-only.json`
+- **Funcionamento:** Execução manual ou agendada (`08:00` seg–sex, inativa por padrão) que aciona `POST /api/automation/autopilot` com a mesma rotação de nichos/cidades do CRM para captar, deduplicar e analisar novos clientes com IA sem enviar nenhuma mensagem de WhatsApp.
+
 ---
 
 ## 🛡️ Padrões de Confiabilidade & Correções Aplicadas

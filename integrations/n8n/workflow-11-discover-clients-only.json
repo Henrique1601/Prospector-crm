@@ -1,0 +1,172 @@
+{
+  "name": "Prospector CRM - 11 - Procurar Novos Clientes (Sem Disparar WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "node-discover-cron",
+      "name": "Gatilho Agendado (08:00 Seg-Sex)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "node-discover-manual",
+      "name": "Executar Busca Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROSPECTOR_API_URL || 'https://api-prospector-delta.vercel.app' }}/api/automation/autopilot",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"count\": 10,\n  \"source\": \"n8n-autopilot\"\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-discover-autopilot",
+      "name": "1. Procurar Novos Clientes (Rotacao CRM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json || {};\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\n\nconst topLines = leads.slice(0, 8).map(l => {\n  const wa = l.hasWhatsapp ? '✅ WA' : '❌ Sem WA';\n  return `• *${l.name}* (${l.city || 'Santos'}) — Score ${l.score ?? '-'}/100 · ${wa}`;\n});\n\nlet text = `🔎 *Busca de Novos Clientes Concluída — Prospector CRM*\\n\\n`;\ntext += `📍 *Alvo:* ${runLog.niche || 'Rotação automática'} em ${runLog.city || 'Baixada Santista'}\\n`;\ntext += `🏢 *Encontradas:* ${runLog.discovered || 0} (${runLog.created || 0} novas no CRM)\\n`;\ntext += `🧠 *Analisadas pela IA:* ${runLog.analyzed || 0}\\n`;\ntext += `🛡️ *Modo:* Apenas captação e análise (nenhum WhatsApp disparado)\\n\\n`;\nif (topLines.length > 0) {\n  text += `*Destaques prontos no CRM:*\\n${topLines.join('\\n')}\\n\\n`;\n}\ntext += `👉 Revise no CRM: ${$env.PROSPECTOR_WEB_URL || 'https://prospector-crm-pessoal.vercel.app'}`;\n\nreturn [{\n  json: {\n    discovered: runLog.discovered || 0,\n    created: runLog.created || 0,\n    analyzed: runLog.analyzed || 0,\n    henriqueNumber: $env.HENRIQUE_WHATSAPP_NUMBER || '5513991383222',\n    text\n  }\n}];"
+      },
+      "id": "node-discover-summary",
+      "name": "2. Formatar Resumo de Descobertas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'Principal' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.henriqueNumber, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "node-discover-notify",
+      "name": "3. Enviar Resumo no WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Gatilho Agendado (08:00 Seg-Sex)": {
+      "main": [
+        [
+          {
+            "node": "1. Procurar Novos Clientes (Rotacao CRM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar Busca Manual": {
+      "main": [
+        [
+          {
+            "node": "1. Procurar Novos Clientes (Rotacao CRM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Procurar Novos Clientes (Rotacao CRM)": {
+      "main": [
+        [
+          {
+            "node": "2. Formatar Resumo de Descobertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Formatar Resumo de Descobertas": {
+      "main": [
+        [
+          {
+            "node": "3. Enviar Resumo no WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "LoapTxUbu80BrqUo"
+  },
+  "tags": [
+    {
+      "name": "Prospector CRM"
+    },
+    {
+      "name": "Prospecção"
+    }
+  ]
+}
