@@ -189,7 +189,7 @@ app.post("/api/automation/autopilot", async (req, res) => {
   const schema = z.object({
     segment: z.string().optional(),
     city: z.string().optional(),
-    count: z.number().int().min(1).max(15).default(5),
+    count: z.number().int().min(1).max(30).default(5),
     source: z.enum(["n8n-autopilot", "crm-manual"]).default("crm-manual")
   });
   const input = schema.parse(req.body || {});
@@ -275,7 +275,7 @@ app.post("/api/automation/autopilot", async (req, res) => {
       seenQueuePhones.add(last8);
       return !hasOptOut && !alreadyMessaged;
     })
-    .slice(0, 15);
+    .slice(0, 25);
 
   const duplicatesCount = discoveredList.filter((d) => d.isDuplicate).length + ingestion.skipped;
   const analyzedCount = ingestion.leads.length + extraNew.length;
