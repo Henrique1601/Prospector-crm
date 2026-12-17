@@ -135,6 +135,8 @@
 
 .kanban-card-footer {
   gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .kanban-shift-btns {
@@ -142,6 +144,78 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  max-width: 100%;
+}
+
+.kanban-shift-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Command Palette (Ctrl+K) Input & Spacing Fix */
+.palette-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Proposal Modal Header Actions Inline Alignment */
+.proposal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.proposal-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+/* Integrations / MCP Card & Tabs Overflow Fix */
+.mcp-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-x: visible;
+}
+
+.stat-value {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* BatchImportModal Viewport Fit (1366x850+) */
+.batch-modal {
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.batch-modal > .batch-body,
+.batch-modal > div:not(.batch-modal-header):not(.batch-tabs) {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* High-Contrast Filter Bar & Select Surfaces */
+.filter-select,
+.neighborhood-pill,
+.ba-chip {
+  color: #071719;
 }
 
 /* Command Radar Card */
