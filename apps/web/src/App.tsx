@@ -112,6 +112,13 @@ export function App() {
   const [authRequired, setAuthRequired] = useState(false);
   const [authTokenInput, setAuthTokenInput] = useState("");
   const [authError, setAuthError] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? "" : prev));
+    }, 2600);
+  };
   const [dismissScaleAlert, setDismissScaleAlert] = useState(() => {
     if (typeof window !== "undefined") {
       return window.localStorage.getItem("prospector_dismiss_500_leads_alert") === "1";
@@ -208,6 +215,7 @@ export function App() {
     try {
       const updated = await api.stage(leadId, newStage);
       changed(updated);
+      showToast(`Estágio de "${updated.name}" atualizado.`);
     } catch (err) {
       console.error("Falha ao atualizar estágio:", err);
     }
@@ -560,7 +568,15 @@ export function App() {
 
         {/* Renderização Condicional da Página Selecionada */}
         <ErrorBoundary fallbackTitle="Erro ao carregar esta visualização">
-          <Suspense fallback={<div className="panel" style={{ padding: "24px", opacity: 0.75 }}>Carregando módulo…</div>}>
+          <Suspense
+            fallback={
+              <div className="module-skeleton" aria-busy="true" aria-label="Carregando módulo">
+                <div className="skeleton-bar" style={{ width: "36%", height: "22px" }} />
+                <div className="skeleton-bar" style={{ width: "72%" }} />
+                <div className="skeleton-bar" style={{ width: "100%", height: "120px" }} />
+              </div>
+            }
+          >
             {activeView === "pipeline" && (
               <PipelineView
                 leads={leads}
@@ -858,6 +874,7 @@ export function App() {
         onOpenInbox={() => setActiveView("inbox")}
         onRefreshData={() => {
           void load();
+          showToast("Leads sincronizados com o servidor.");
         }}
         onOpenMcp={() => setActiveView("integrations")}
         onToggleViewMode={() => {
@@ -908,6 +925,12 @@ export function App() {
               Entrar no CRM
             </button>
           </form>
+        </div>
+      )}
+      {toastMessage && (
+        <div className="crm-toast" role="status" aria-live="polite">
+          <Check size={15} />
+          <span>{toastMessage}</span>
         </div>
       )}
     </div>

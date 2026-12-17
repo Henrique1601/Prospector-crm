@@ -235,3 +235,142 @@
   color: #ffffff;
   box-shadow: 0 4px 12px -3px rgba(7, 23, 25, 0.25);
 }
+
+/* 1. LeadDrawer Quick Notes (Dark Executive Surface) */
+.quick-interaction-section {
+  background: #0a1f22;
+  border: 1px solid rgba(163, 222, 210, 0.16);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.quick-interaction-label {
+  color: #a3ded2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.quick-chip-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef6f4;
+  border: 1px solid rgba(163, 222, 210, 0.18);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-spring);
+}
+
+.quick-chip-btn:hover:not(:disabled) {
+  background: #1a5658;
+  border-color: rgba(163, 222, 210, 0.45);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* 2. DailyRoutineView High-Contrast Niche Card */
+.routine-config-card {
+  background: #071719;
+  color: #f4f7f6;
+  border: 1px solid rgba(163, 222, 210, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px -12px rgba(7, 23, 25, 0.28);
+}
+
+.routine-config-header h3 {
+  color: #ffffff;
+}
+
+.routine-config-header small {
+  color: rgba(230, 242, 239, 0.72);
+}
+
+.niche-card-btn {
+  background: #0d2629;
+  color: #e6f2ef;
+  border: 1px solid rgba(163, 222, 210, 0.14);
+}
+
+.niche-card-btn strong {
+  color: #ffffff;
+}
+
+.niche-card-btn span {
+  color: rgba(230, 242, 239, 0.72);
+}
+
+.niche-card-btn.selected {
+  background: #1a5658;
+  border-color: #a3ded2;
+  color: #ffffff;
+}
+
+/* 3. Compact Table Fit at 1366px (No Horizontal Overflow) */
+@media (max-width: 1480px) {
+  .table-wrap table th,
+  .table-wrap table td {
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+
+  .table-wrap table td:nth-child(2) {
+    max-width: 220px;
+  }
+
+  .table-wrap table td:nth-child(7) {
+    max-width: 185px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 4. Module Suspense Skeleton */
+@keyframes crm-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.module-skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(10, 31, 34, 0.08);
+  border-radius: 18px;
+}
+
+.skeleton-bar {
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(26, 86, 88, 0.12), rgba(26, 86, 88, 0.24));
+  animation: crm-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* 5. Discrete Confirmation Toast */
+@keyframes crm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.crm-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: #071719;
+  color: #f4f7f6;
+  border: 1px solid rgba(163, 222, 210, 0.28);
+  box-shadow: 0 16px 36px -10px rgba(7, 23, 25, 0.45);
+  font-size: 0.88rem;
+  font-weight: 600;
+  animation: crm-toast-in 200ms var(--ease-spring) forwards;
+}
