@@ -7,11 +7,13 @@ import {
   Download,
   FileText,
   HelpCircle,
+  Inbox,
   LayoutDashboard,
   MapPin,
   MessageCircle,
   Plus,
   Plug,
+  RefreshCw,
   Search,
   Sparkles,
   Target,
@@ -48,6 +50,8 @@ interface CommandPaletteProps {
   onOpenObjections?: () => void;
   onOpenDaily: () => void;
   onOpenAnalytics: () => void;
+  onOpenInbox?: () => void;
+  onRefreshData?: () => void;
   onOpenMcp?: () => void;
   onToggleViewMode: () => void;
   viewMode: "table" | "kanban";
@@ -64,6 +68,8 @@ export function CommandPalette({
   onOpenObjections,
   onOpenDaily,
   onOpenAnalytics,
+  onOpenInbox,
+  onRefreshData,
   onOpenMcp,
   onToggleViewMode,
   viewMode
@@ -137,6 +143,36 @@ export function CommandPalette({
         onOpenAnalytics();
       }
     },
+    ...(onOpenInbox
+      ? [
+          {
+            id: "inbox",
+            title: "Abrir Inbox de Respostas",
+            category: "action" as const,
+            icon: Inbox,
+            hint: "Ver leads que responderam no WhatsApp",
+            run: () => {
+              onClose();
+              onOpenInbox();
+            }
+          }
+        ]
+      : []),
+    ...(onRefreshData
+      ? [
+          {
+            id: "refresh-crm",
+            title: "Sincronizar Leads do Servidor",
+            category: "action" as const,
+            icon: RefreshCw,
+            hint: "Buscar atualizações do n8n e Neon",
+            run: () => {
+              onClose();
+              onRefreshData();
+            }
+          }
+        ]
+      : []),
     ...(onOpenMcp
       ? [
           {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -52,24 +52,26 @@ import {
   X
 } from "lucide-react";
 import { api, setStoredCrmToken } from "./api";
-import { BatchImportModal } from "./BatchImportModal";
-import { ProposalModal } from "./ProposalModal";
-import { ApproachPlaybookModal } from "./ApproachPlaybookModal";
 import { CommandPalette } from "./CommandPalette";
-import { RoiCalculatorModal } from "./RoiCalculatorModal";
-import { LeadAuditModal } from "./LeadAuditModal";
-import { ColdAudioScriptModal } from "./ColdAudioScriptModal";
-import { BeforeAfterCardModal } from "./BeforeAfterCardModal";
-import { PublicProposalView } from "./PublicProposalView";
-import { LeadDrawer } from "./LeadDrawer";
 import { PipelineView } from "./views/PipelineView";
-import { DailyRoutineView } from "./views/DailyRoutineView";
-import { AnalyticsView } from "./views/AnalyticsView";
-import { PlaybookView } from "./views/PlaybookView";
-import { IntegrationsView } from "./views/IntegrationsView";
-import { InboxView } from "./views/InboxView";
-import { AddLeadModal } from "./components/AddLeadModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import type { DashboardData, Lead, Stage } from "./types";
+
+const BatchImportModal = lazy(() => import("./BatchImportModal").then((m) => ({ default: m.BatchImportModal })));
+const ProposalModal = lazy(() => import("./ProposalModal").then((m) => ({ default: m.ProposalModal })));
+const ApproachPlaybookModal = lazy(() => import("./ApproachPlaybookModal").then((m) => ({ default: m.ApproachPlaybookModal })));
+const RoiCalculatorModal = lazy(() => import("./RoiCalculatorModal").then((m) => ({ default: m.RoiCalculatorModal })));
+const LeadAuditModal = lazy(() => import("./LeadAuditModal").then((m) => ({ default: m.LeadAuditModal })));
+const ColdAudioScriptModal = lazy(() => import("./ColdAudioScriptModal").then((m) => ({ default: m.ColdAudioScriptModal })));
+const BeforeAfterCardModal = lazy(() => import("./BeforeAfterCardModal").then((m) => ({ default: m.BeforeAfterCardModal })));
+const PublicProposalView = lazy(() => import("./PublicProposalView").then((m) => ({ default: m.PublicProposalView })));
+const LeadDrawer = lazy(() => import("./LeadDrawer").then((m) => ({ default: m.LeadDrawer })));
+const DailyRoutineView = lazy(() => import("./views/DailyRoutineView").then((m) => ({ default: m.DailyRoutineView })));
+const AnalyticsView = lazy(() => import("./views/AnalyticsView").then((m) => ({ default: m.AnalyticsView })));
+const PlaybookView = lazy(() => import("./views/PlaybookView").then((m) => ({ default: m.PlaybookView })));
+const IntegrationsView = lazy(() => import("./views/IntegrationsView").then((m) => ({ default: m.IntegrationsView })));
+const InboxView = lazy(() => import("./views/InboxView").then((m) => ({ default: m.InboxView })));
+const AddLeadModal = lazy(() => import("./components/AddLeadModal").then((m) => ({ default: m.AddLeadModal })));
 
 export type AppView = "pipeline" | "inbox" | "routine" | "analytics" | "playbook" | "integrations";
 
@@ -235,15 +237,19 @@ export function App() {
 
   if (publicProposalLeadId) {
     return (
-      <PublicProposalView
-        leadId={publicProposalLeadId}
-        onBackToCrm={() => {
-          if (typeof window !== "undefined") {
-            window.history.pushState({}, "", window.location.pathname);
-          }
-          setPublicProposalLeadId(null);
-        }}
-      />
+      <ErrorBoundary fallbackTitle="Erro ao carregar a proposta pública">
+        <Suspense fallback={<div className="panel" style={{ padding: "24px", margin: "24px auto", maxWidth: "720px" }}>Carregando proposta…</div>}>
+          <PublicProposalView
+            leadId={publicProposalLeadId}
+            onBackToCrm={() => {
+              if (typeof window !== "undefined") {
+                window.history.pushState({}, "", window.location.pathname);
+              }
+              setPublicProposalLeadId(null);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -516,75 +522,79 @@ export function App() {
         )}
 
         {/* Renderização Condicional da Página Selecionada */}
-        {activeView === "pipeline" && (
-          <PipelineView
-            leads={leads}
-            dashboard={dashboard}
-            viewMode={pipelineViewMode}
-            onViewModeChange={setPipelineViewMode}
-            onSelectLead={setSelected}
-            onUpdateStage={handleUpdateStage}
-            onBulkRefresh={() => {
-              void load();
-            }}
-            onAnalyzeNext={analyzeNext}
-            onOpenAddModal={() => setAddOpen(true)}
-            onOpenBatchModal={() => setBatchOpen(true)}
-          />
-        )}
+        <ErrorBoundary fallbackTitle="Erro ao carregar esta visualização">
+          <Suspense fallback={<div className="panel" style={{ padding: "24px", opacity: 0.75 }}>Carregando módulo…</div>}>
+            {activeView === "pipeline" && (
+              <PipelineView
+                leads={leads}
+                dashboard={dashboard}
+                viewMode={pipelineViewMode}
+                onViewModeChange={setPipelineViewMode}
+                onSelectLead={setSelected}
+                onUpdateStage={handleUpdateStage}
+                onBulkRefresh={() => {
+                  void load();
+                }}
+                onAnalyzeNext={analyzeNext}
+                onOpenAddModal={() => setAddOpen(true)}
+                onOpenBatchModal={() => setBatchOpen(true)}
+              />
+            )}
 
-        {activeView === "inbox" && (
-          <InboxView
-            leads={leads}
-            onSelectLead={setSelected}
-            onChanged={changed}
-          />
-        )}
+            {activeView === "inbox" && (
+              <InboxView
+                leads={leads}
+                onSelectLead={setSelected}
+                onChanged={changed}
+              />
+            )}
 
-        {activeView === "routine" && (
-          <DailyRoutineView
-            leads={leads}
-            onSelectLead={setSelected}
-            onOpenBatchImport={() => setBatchOpen(true)}
-            onImportBatch={() => setBatchOpen(true)}
-            onLeadsImported={(newLeads) => {
-              setLeads((items) => [...newLeads, ...items]);
-              void load();
-            }}
-          />
-        )}
+            {activeView === "routine" && (
+              <DailyRoutineView
+                leads={leads}
+                onSelectLead={setSelected}
+                onOpenBatchImport={() => setBatchOpen(true)}
+                onImportBatch={() => setBatchOpen(true)}
+                onLeadsImported={(newLeads) => {
+                  setLeads((items) => [...newLeads, ...items]);
+                  void load();
+                }}
+              />
+            )}
 
-        {activeView === "analytics" && (
-          <AnalyticsView
-            leads={leads}
-            dashboard={dashboard}
-          />
-        )}
+            {activeView === "analytics" && (
+              <AnalyticsView
+                leads={leads}
+                dashboard={dashboard}
+              />
+            )}
 
-        {activeView === "playbook" && (
-          <PlaybookView
-            leads={leads}
-            selectedLead={selected}
-            onSelectLead={setSelected}
-            onLoggedInteraction={(leadId, note) => {
-              api.interaction(leadId, note).then(changed).catch(() => {});
-            }}
-          />
-        )}
+            {activeView === "playbook" && (
+              <PlaybookView
+                leads={leads}
+                selectedLead={selected}
+                onSelectLead={setSelected}
+                onLoggedInteraction={(leadId, note) => {
+                  api.interaction(leadId, note).then(changed).catch(() => {});
+                }}
+              />
+            )}
 
-        {activeView === "integrations" && (
-          <IntegrationsView
-            onLeadSelect={(leadId) => {
-              const found = leads.find((l) => l.id === leadId);
-              if (found) setSelected(found);
-            }}
-            onLeadCreated={(newLead) => {
-              setLeads((items) => [newLead, ...items]);
-              setSelected(newLead);
-              void load();
-            }}
-          />
-        )}
+            {activeView === "integrations" && (
+              <IntegrationsView
+                onLeadSelect={(leadId) => {
+                  const found = leads.find((l) => l.id === leadId);
+                  if (found) setSelected(found);
+                }}
+                onLeadCreated={(newLead) => {
+                  setLeads((items) => [newLead, ...items]);
+                  setSelected(newLead);
+                  void load();
+                }}
+              />
+            )}
+          </Suspense>
+        </ErrorBoundary>
 
         <footer>
           <span>Prospector CRM · decisões humanas, inteligência assistida</span>
@@ -679,118 +689,121 @@ export function App() {
       </nav>
 
       {/* Ficha do Lead Renovada (720px, 4 Abas) */}
-      {selected && (
-        <LeadDrawer
-          lead={selected}
-          onClose={() => setSelected(null)}
-          onChanged={changed}
-          onOpenProposal={(leadToPropose) => setProposalModalLead(leadToPropose)}
-          onOpenPlaybook={(leadForPlaybook) => {
-            setPlaybookModalLead(leadForPlaybook);
-            setApproachPlaybookOpen(true);
-          }}
-          onOpenRoi={(l) => setRoiModalLead(l)}
-          onOpenAudit={(l) => setAuditModalLead(l)}
-          onOpenAudio={(l) => setAudioModalLead(l)}
-          onOpenBeforeAfter={(l) => setBeforeAfterModalLead(l)}
-          onOpenPublicProposal={(l) => {
-            if (typeof window !== "undefined") {
-              window.history.pushState({}, "", `?proposta=${l.id}`);
-            }
-            setPublicProposalLeadId(l.id);
-          }}
-        />
-      )}
+      <ErrorBoundary fallbackTitle="Erro ao abrir o painel ou modal">
+        <Suspense fallback={null}>
+          {selected && (
+            <LeadDrawer
+              lead={selected}
+              onClose={() => setSelected(null)}
+              onChanged={changed}
+              onOpenProposal={(leadToPropose) => setProposalModalLead(leadToPropose)}
+              onOpenPlaybook={(leadForPlaybook) => {
+                setPlaybookModalLead(leadForPlaybook);
+                setApproachPlaybookOpen(true);
+              }}
+              onOpenRoi={(l) => setRoiModalLead(l)}
+              onOpenAudit={(l) => setAuditModalLead(l)}
+              onOpenAudio={(l) => setAudioModalLead(l)}
+              onOpenBeforeAfter={(l) => setBeforeAfterModalLead(l)}
+              onOpenPublicProposal={(l) => {
+                if (typeof window !== "undefined") {
+                  window.history.pushState({}, "", `?proposta=${l.id}`);
+                }
+                setPublicProposalLeadId(l.id);
+              }}
+            />
+          )}
 
-      {/* Modais de Fechamento & Ferramentas Rápidas */}
-      {roiModalLead && (
-        <RoiCalculatorModal
-          lead={roiModalLead}
-          onClose={() => setRoiModalLead(null)}
-          onLoggedInteraction={(note) => {
-            api.interaction(roiModalLead.id, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {/* Modais de Fechamento & Ferramentas Rápidas */}
+          {roiModalLead && (
+            <RoiCalculatorModal
+              lead={roiModalLead}
+              onClose={() => setRoiModalLead(null)}
+              onLoggedInteraction={(note) => {
+                api.interaction(roiModalLead.id, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
-      {auditModalLead && (
-        <LeadAuditModal
-          lead={auditModalLead}
-          onClose={() => setAuditModalLead(null)}
-          onLoggedInteraction={(note) => {
-            api.interaction(auditModalLead.id, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {auditModalLead && (
+            <LeadAuditModal
+              lead={auditModalLead}
+              onClose={() => setAuditModalLead(null)}
+              onLoggedInteraction={(note) => {
+                api.interaction(auditModalLead.id, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
-      {audioModalLead && (
-        <ColdAudioScriptModal
-          lead={audioModalLead}
-          onClose={() => setAudioModalLead(null)}
-          onLoggedInteraction={(note) => {
-            api.interaction(audioModalLead.id, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {audioModalLead && (
+            <ColdAudioScriptModal
+              lead={audioModalLead}
+              onClose={() => setAudioModalLead(null)}
+              onLoggedInteraction={(note) => {
+                api.interaction(audioModalLead.id, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
-      {beforeAfterModalLead && (
-        <BeforeAfterCardModal
-          lead={beforeAfterModalLead}
-          onClose={() => setBeforeAfterModalLead(null)}
-          onLoggedInteraction={(note) => {
-            api.interaction(beforeAfterModalLead.id, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {beforeAfterModalLead && (
+            <BeforeAfterCardModal
+              lead={beforeAfterModalLead}
+              onClose={() => setBeforeAfterModalLead(null)}
+              onLoggedInteraction={(note) => {
+                api.interaction(beforeAfterModalLead.id, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
-      {proposalModalLead && (
-        <ProposalModal
-          lead={proposalModalLead}
-          onClose={() => setProposalModalLead(null)}
-          onLoggedInteraction={(note) => {
-            api.interaction(proposalModalLead.id, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {proposalModalLead && (
+            <ProposalModal
+              lead={proposalModalLead}
+              onClose={() => setProposalModalLead(null)}
+              onLoggedInteraction={(note) => {
+                api.interaction(proposalModalLead.id, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
-      {approachPlaybookOpen && (
-        <ApproachPlaybookModal
-          leads={leads}
-          currentLead={playbookModalLead || selected}
-          onClose={() => setApproachPlaybookOpen(false)}
-          onSelectLead={(l) => {
-            setSelected(l);
-            setPlaybookModalLead(l);
-          }}
-          onLoggedInteraction={(leadId, note) => {
-            api.interaction(leadId, note).then(changed).catch(() => {});
-          }}
-        />
-      )}
+          {approachPlaybookOpen && (
+            <ApproachPlaybookModal
+              leads={leads}
+              currentLead={playbookModalLead || selected}
+              onClose={() => setApproachPlaybookOpen(false)}
+              onSelectLead={(l) => {
+                setSelected(l);
+                setPlaybookModalLead(l);
+              }}
+              onLoggedInteraction={(leadId, note) => {
+                api.interaction(leadId, note).then(changed).catch(() => {});
+              }}
+            />
+          )}
 
+          {addOpen && (
+            <AddLeadModal
+              onClose={() => setAddOpen(false)}
+              onCreated={(lead) => {
+                setLeads((items) => [lead, ...items]);
+                setAddOpen(false);
+                setSelected(lead);
+                void load();
+              }}
+            />
+          )}
 
-      {addOpen && (
-        <AddLeadModal
-          onClose={() => setAddOpen(false)}
-          onCreated={(lead) => {
-            setLeads((items) => [lead, ...items]);
-            setAddOpen(false);
-            setSelected(lead);
-            void load();
-          }}
-        />
-      )}
-
-      {batchOpen && (
-        <BatchImportModal
-          onClose={() => setBatchOpen(false)}
-          onImported={(newLeads) => {
-            setLeads((items) => [...newLeads, ...items]);
-            setBatchOpen(false);
-            void load();
-          }}
-        />
-      )}
+          {batchOpen && (
+            <BatchImportModal
+              onClose={() => setBatchOpen(false)}
+              onImported={(newLeads) => {
+                setLeads((items) => [...newLeads, ...items]);
+                setBatchOpen(false);
+                void load();
+              }}
+            />
+          )}
+        </Suspense>
+      </ErrorBoundary>
 
       <CommandPalette
         isOpen={isCommandPaletteOpen}
@@ -805,6 +818,10 @@ export function App() {
         onOpenPlaybook={() => setActiveView("playbook")}
         onOpenDaily={() => setActiveView("routine")}
         onOpenAnalytics={() => setActiveView("analytics")}
+        onOpenInbox={() => setActiveView("inbox")}
+        onRefreshData={() => {
+          void load();
+        }}
         onOpenMcp={() => setActiveView("integrations")}
         onToggleViewMode={() => {
           setActiveView("pipeline");

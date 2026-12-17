@@ -1,5 +1,5 @@
 import { attachDatabasePool } from "@vercel/functions";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -13,6 +13,7 @@ const file = path.join(root, "store.json");
 const storeId = "default";
 
 let databasePool: Pool | undefined;
+let writeQueue: Promise<void> = Promise.resolve();
 
 function getDatabasePool() {
   if (!process.env.DATABASE_URL) return undefined;
@@ -61,15 +62,29 @@ export async function readStore(): Promise<Store> {
 }
 
 export async function writeStore(store: Store) {
-  const pool = getDatabasePool();
-  if (pool) {
-    await pool.query(
-      "INSERT INTO prospector_store (id, payload, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()",
-      [storeId, JSON.stringify(store)]
-    );
-    return;
-  }
+  const task = writeQueue.then(async () => {
+    const pool = getDatabasePool();
+    if (pool) {
+      await pool.query(
+        "INSERT INTO prospector_store (id, payload, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()",
+        [storeId, JSON.stringify(store)]
+      );
+      return;
+    }
 
-  await mkdir(root, { recursive: true });
-  await writeFile(file, JSON.stringify(store, null, 2), "utf8");
+    await mkdir(root, { recursive: true });
+    const tmpFile = `${file}.tmp`;
+    await writeFile(tmpFile, JSON.stringify(store, null, 2), "utf8");
+    await rename(tmpFile, file);
+  });
+
+  writeQueue = task.catch(() => {});
+  return task;
+}
+
+export async function updateStore<T>(mutator: (store: Store) => Promise<T> | T): Promise<T> {
+  const store = await readStore();
+  const result = await mutator(store);
+  await writeStore(store);
+  return result;
 }

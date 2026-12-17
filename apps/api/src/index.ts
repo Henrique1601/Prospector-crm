@@ -14,10 +14,12 @@ import { readStore, writeStore } from "./store.js";
 import { analyticsRouter } from "./routes/analytics.js";
 import { authRouter, requireCrmAuth } from "./routes/auth.js";
 import { proposalsRouter } from "./routes/proposals.js";
+import { buildCorsOptions, createRateLimiter, securityHeaders } from "./middleware/security.js";
 import { stages, type AutomationRunLog, type DemoVersion, type Lead } from "./types.js";
 
 const app = express();
-app.use(cors());
+app.use(securityHeaders);
+app.use(cors(buildCorsOptions()));
 
 app.all("/api/mcp", async (req, res) => {
   const configuredKey = process.env.INTEGRATION_API_KEY;
@@ -31,6 +33,11 @@ app.all("/api/mcp", async (req, res) => {
 });
 
 app.use(express.json({ limit: "5mb" }));
+
+app.use("/api/auth/verify", createRateLimiter({ windowMs: 5 * 60_000, max: 15, keyPrefix: "auth" }));
+app.use("/api/webhooks/lead", createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: "webhook" }));
+app.use("/api/integrations/leads", createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: "ingest" }));
+app.use("/api/automation/autopilot", createRateLimiter({ windowMs: 60_000, max: 15, keyPrefix: "autopilot" }));
 
 app.use("/api", requireCrmAuth);
 app.use("/api", authRouter);
@@ -1217,8 +1224,20 @@ app.post("/api/leads/:id/interactions", async (req, res) => {
 });
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof z.ZodError) {
+    return res.status(400).json({
+      message: error.issues[0]?.message || "Dados de entrada inválidos",
+      issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message }))
+    });
+  }
   const message = error instanceof Error ? error.message : "Erro inesperado";
-  res.status(400).json({ message });
+  if (message.includes("CORS")) {
+    return res.status(403).json({ message });
+  }
+  if (!process.env.VITEST) {
+    console.error("[Prospector API Error]", error);
+  }
+  return res.status(400).json({ message });
 });
 
 const port = Number(process.env.PORT || 3333);
