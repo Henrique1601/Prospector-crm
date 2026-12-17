@@ -53,7 +53,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const spHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date()));\nconst spDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date());\nif ($env.ALLOW_AFTER_HOURS !== 'true' && (['Sat', 'Sun'].includes(spDay) || spHour < 8 || spHour >= 19)) {\n  return [];\n}\n\nconst res = $input.first().json;\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\nconst maxPerRun = Number($env.WORKFLOW5_OUTREACH_LIMIT || $env.DAILY_OUTREACH_LIMIT || 20);\n\nconst queue = [];\nconst seenPhones = new Set();\nfor (const lead of leads) {\n  if (!lead || !lead.id || !lead.hasWhatsapp) continue;\n  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (rawDigits.length < 10) continue;\n  const last8 = rawDigits.slice(-8);\n  if (seenPhones.has(last8)) continue;\n  seenPhones.add(last8);\n  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : `55${rawDigits}`;\n\n  const messageText = (lead.suggestedMessages?.curiosity || lead.suggestedMessage || '').trim() ||\n    `Olá, equipe da ${lead.name}! Vi o perfil de vocês em ${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar sem compromisso?`;\n\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      website: lead.website || '',\n      instagram: lead.instagram || '',\n      recipientNumber,\n      messageText,\n      delaySeconds: 60 + Math.floor(Math.random() * 55),\n      runSummary: runLog.summary || '',\n      niche: runLog.niche || 'Geral',\n      runCity: runLog.city || 'Baixada Santista',\n      discovered: runLog.discovered || 0,\n      created: runLog.created || 0,\n      analyzed: runLog.analyzed || 0\n    }\n  });\n\n  if (queue.length >= maxPerRun) break;\n}\n\nreturn queue;"
+        "jsCode": "const spHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date()));\nconst spDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date());\nif ($env.ALLOW_AFTER_HOURS !== 'true' && (['Sat', 'Sun'].includes(spDay) || spHour < 8 || spHour >= 19)) {\n  return [];\n}\n\nconst res = $input.first().json;\nconst runLog = res.runLog || {};\nconst leads = Array.isArray(res.readyToSendLeads) ? res.readyToSendLeads : [];\nconst maxPerRun = Number($env.WORKFLOW5_OUTREACH_LIMIT || $env.DAILY_OUTREACH_LIMIT || 20);\n\nconst queue = [];\nconst seenPhones = new Set();\nfor (const lead of leads) {\n  if (!lead || !lead.id || !lead.hasWhatsapp) continue;\n  const rawDigits = String(lead.phone || lead.whatsappUrl || '').replace(/\\D/g, '');\n  if (rawDigits.length < 10) continue;\n  const last8 = rawDigits.slice(-8);\n  if (seenPhones.has(last8)) continue;\n  seenPhones.add(last8);\n  const recipientNumber = rawDigits.startsWith('55') ? rawDigits : `55${rawDigits}`;\n\n  const messageText = (lead.suggestedMessages?.curiosity || lead.suggestedMessage || '').trim() ||\n    `Olá, equipe da ${lead.name}! Vi o perfil de vocês em ${lead.city || 'Santos'} e preparei uma demonstração rápida de como um site profissional com botão direto para WhatsApp pode gerar mais agendamentos. Posso enviar sem compromisso?`;\n\n  queue.push({\n    json: {\n      leadId: lead.id,\n      leadName: lead.name,\n      city: lead.city || 'Santos',\n      website: lead.website || '',\n      instagram: lead.instagram || '',\n      recipientNumber,\n      messageText,\n      delaySeconds: queue.length === 0 ? 0 : 35 + Math.floor(Math.random() * 31),\n      runSummary: runLog.summary || '',\n      niche: runLog.niche || 'Geral',\n      runCity: runLog.city || 'Baixada Santista',\n      discovered: runLog.discovered || 0,\n      created: runLog.created || 0,\n      analyzed: runLog.analyzed || 0\n    }\n  });\n\n  if (queue.length >= maxPerRun) break;\n}\n\nreturn queue;"
       },
       "id": "node-prepare-queue",
       "name": "2. Montar Fila Segura Anti-Ban",
@@ -83,7 +83,7 @@
         "unit": "seconds"
       },
       "id": "node-wait-autopilot",
-      "name": "Aguardar Intervalo (60-115s)",
+      "name": "Aguardar Intervalo (35-65s)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
@@ -451,14 +451,14 @@
         ],
         [
           {
-            "node": "Aguardar Intervalo (60-115s)",
+            "node": "Aguardar Intervalo (35-65s)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Aguardar Intervalo (60-115s)": {
+    "Aguardar Intervalo (35-65s)": {
       "main": [
         [
           {
