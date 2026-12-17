@@ -27,8 +27,10 @@ services:
     volumes:
       - evolution_instances:/evolution/instances
     depends_on:
-      - evolution-postgres
-      - evolution-redis
+      evolution-postgres:
+        condition: service_healthy
+      evolution-redis:
+        condition: service_healthy
 
   evolution-postgres:
     image: postgres:15-alpine
@@ -40,6 +42,11 @@ services:
       - POSTGRES_DB=evolution
     volumes:
       - evolution_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evolution -d evolution"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   evolution-redis:
     image: redis:7-alpine
@@ -48,6 +55,11 @@ services:
     command: redis-server --appendonly yes
     volumes:
       - evolution_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   n8n:
     image: n8nio/n8n:latest
