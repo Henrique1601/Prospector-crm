@@ -163,8 +163,13 @@ export function DailyRoutineView({ leads = [], onOpenBatchImport, onLeadsImporte
 
       setCandidates(res.leads);
       setSelectedCandidates(initialSelected);
-    } catch {
-      setStatusMessage("Erro ao consultar a IA. Tente novamente.");
+      setStatusMessage(
+        res.leads.length > 0
+          ? `${res.leads.length} empresa(s) encontrada(s) em ${selectedCity.cityName}. Revise abaixo antes de importar.`
+          : `Nenhuma empresa nova encontrada para ${selectedNiche.name} em ${selectedCity.cityName} (as já mapeadas foram ignoradas). Tente outro nicho ou cidade.`
+      );
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Erro ao consultar a IA. Tente novamente.");
     } finally {
       setScanning(false);
     }

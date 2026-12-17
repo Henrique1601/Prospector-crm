@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { HENRIQUE_PROFILE, localAnalysis } from "./ai.js";
 import { classifyWebsite, inferSegmentFromName, resolveLeadWhatsapp } from "./maps.js";
+import { liveScrapeGoogleMaps } from "./scraper.js";
 import type { Lead, Priority, ResolvedPlacePreview } from "./types.js";
 
 const key = process.env.AISA_API_KEY;
@@ -145,10 +146,10 @@ async function fetchOverpassPlaces(city: string, segment: string): Promise<Array
       node${tagFilter}(area.searchArea);
       way${tagFilter}(area.searchArea);
     );
-    out body 12;`;
+    out body 40;`;
 
   try {
-    const timeoutMs = process.env.NODE_ENV === "test" ? 1000 : 3000;
+    const timeoutMs = process.env.NODE_ENV === "test" ? 1000 : 6500;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query), {
@@ -415,6 +416,24 @@ export async function discoverProspectingLeads(
       });
 
       if (candidates.length >= count) break;
+    }
+  }
+
+  // 2.5 Fallback: Live Google Maps web search when Overpass returns too few new leads
+  if (candidates.length < count && process.env.NODE_ENV !== "test") {
+    try {
+      const scraped = await liveScrapeGoogleMaps(segment, city, count * 2, existingLeads);
+      for (const item of scraped) {
+        if (item.isDuplicate) continue;
+        const key = `${item.name.toLowerCase().trim()}|${(item.city || city).toLowerCase().trim()}`;
+        if (existingSet.has(key) || candidates.some((c) => c.name.toLowerCase() === item.name.toLowerCase())) {
+          continue;
+        }
+        candidates.push(item);
+        if (candidates.length >= count) break;
+      }
+    } catch {
+      // Fall through to regional pool
     }
   }
 
