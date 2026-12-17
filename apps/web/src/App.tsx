@@ -112,6 +112,12 @@ export function App() {
   const [authRequired, setAuthRequired] = useState(false);
   const [authTokenInput, setAuthTokenInput] = useState("");
   const [authError, setAuthError] = useState("");
+  const [dismissScaleAlert, setDismissScaleAlert] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.localStorage.getItem("prospector_dismiss_500_leads_alert") === "1";
+    }
+    return false;
+  });
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -518,6 +524,37 @@ export function App() {
         {error && (
           <div className="error-banner">
             {error}. Execute <code>npm run dev</code> na raiz do projeto.
+          </div>
+        )}
+
+        {leads.length >= 500 && !dismissScaleAlert && (
+          <div
+            className="panel"
+            role="status"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              padding: "12px 16px",
+              borderColor: "rgba(234, 88, 12, 0.45)"
+            }}
+          >
+            <span style={{ fontSize: "0.9rem" }}>
+              <strong>Marco de 500+ leads atingido ({leads.length} leads):</strong> hora recomendada para migrar o banco JSONB para tabelas relacionais no Neon Postgres.
+            </span>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                setDismissScaleAlert(true);
+                if (typeof window !== "undefined") {
+                  window.localStorage.setItem("prospector_dismiss_500_leads_alert", "1");
+                }
+              }}
+            >
+              Dispensar
+            </button>
           </div>
         )}
 
