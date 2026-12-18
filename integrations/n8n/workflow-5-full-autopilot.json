@@ -79,7 +79,7 @@
     },
     {
       "parameters": {
-        "amount": "={{ $json.delaySeconds }}",
+        "amount": "={{ $('Loop de 1 em 1').item.json.delaySeconds }}",
         "unit": "seconds"
       },
       "id": "node-wait-autopilot",
@@ -451,7 +451,7 @@
         ],
         [
           {
-            "node": "Aguardar Intervalo (35-65s)",
+            "node": "Verificar WhatsApp Real (Evolution)",
             "type": "main",
             "index": 0
           }
@@ -462,7 +462,7 @@
       "main": [
         [
           {
-            "node": "Verificar WhatsApp Real (Evolution)",
+            "node": "3. Enviar WhatsApp (Evolution API)",
             "type": "main",
             "index": 0
           }
@@ -484,7 +484,7 @@
       "main": [
         [
           {
-            "node": "3. Enviar WhatsApp (Evolution API)",
+            "node": "Aguardar Intervalo (35-65s)",
             "type": "main",
             "index": 0
           }
@@ -557,7 +557,7 @@
       "main": [
         [
           {
-            "node": "3. Enviar WhatsApp (Evolution API)",
+            "node": "Aguardar Intervalo (35-65s)",
             "type": "main",
             "index": 0
           }
